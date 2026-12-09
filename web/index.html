@@ -205,7 +205,7 @@ pre.st{display:none;background:var(--rail);border-radius:10px;padding:12px;font:
   <div class="grid" id="sGrid"></div>
   <h2>Last 30 hands</h2>
   <div class="chart" id="sChart"></div>
-  <div class="axis"><span>older</span><span>points per hand</span><span>latest</span></div>
+  <div class="axis"><span>older</span><span>score per hand</span><span>latest</span></div>
   <h2>By side</h2>
   <div class="scroll"><table class="tbl" id="sSide"></table></div>
   <h2>History</h2>
@@ -220,7 +220,7 @@ details p{margin:8px 0}
 </style>
 <details>
   <summary>Scoring and rules</summary>
-  <p>Points = 100 × the share of your side you beat × a crowd bonus. The bonus is 0.5 ÷ the share of the table on your side, from 0.4 to 5. An even split gives ×1.</p>
+  <p>Score = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and halves at 0.5 past it. The crowd bonus is 0.5 ÷ the share of the table on your side, from 0.4 to 5, so an even split gives ×1. A best-possible answer on an even table scores about 100.</p>
   <p>A Q swaps your − for ×. A J adds √, which can go on one number. × and ÷ come before + and −. No parentheses.</p>
   <p>The crowd is 1,200 simulated players. History is kept in this browser only.</p>
 </details>
@@ -411,10 +411,10 @@ function finish(timeout){
   const pctBeat=same.length?beat/same.length:1;
   const share=(same.length+1)/(CROWD+1);
   const mult=Math.min(5,Math.max(.4,.5/share));
-  const pts=ok?Math.round(100*pctBeat*mult):0;
   const best=t=>S.eqs.reduce((a,e)=>Math.abs(e.r-t)<Math.abs(a.r-t)-EPS?e:a);
   const bh=best(20),bl=best(1);
   const par=Math.abs((side==='HI'?bh:bl).r-target);
+  const pts=ok?Math.max(1,Math.round(100*(0.7/(1+2*Math.max(0,mine-par))+0.3*pctBeat)*mult)):0;
   const B=[0,.25,.5,1,2,5,1/0],bi=d=>B.findIndex(b=>d<=b+EPS);
   const sideStats=s=>{const g=ppl.filter(p=>p.side===s).map(p=>p.d);const counts=B.map(()=>0);g.forEach(d=>counts[bi(d)]++);
     return{n:g.length+(s===side?1:0),exact:g.filter(d=>d<EPS).length,med:median(g),counts}};
@@ -432,9 +432,9 @@ const LABELS=['exact','≤ 0.25','≤ 0.5','≤ 1','≤ 2','≤ 5','> 5'];
 function showResults(R){
   $('results').style.display='block';$('rail').style.display=R.ok?'':'none';
   const sideName=R.side==='HI'?'High':'Low';
-  $('rPts').innerHTML=`${R.pts}<small>points</small>`;
+  $('rPts').innerHTML=`${R.pts}<small>score</small>`;
   $('rEq').innerHTML=R.ok?`${esc(R.expr)} = ${fmt(R.r)}<small>${sideName}, ${fmt(R.mine)} off ${R.side==='HI'?20:1}</small>`
-    :`${R.timeout?'Out of time':'No equation'}<small>0 points</small>`;
+    :`${R.timeout?'Out of time':'No equation'}<small>score 0</small>`;
   const cells=R.ok?[
     [R.rank!=null?`${R.rank} of ${R.sideN}`:'–',`Rank on ${sideName}`],[pct(R.pctBeat),`${sideName} players beaten`],
     [R.par==null?'–':fmt(R.par)+(R.hitPar?', matched':''),'Best possible'],[pct(R.share),`Table on ${sideName}`],
@@ -451,7 +451,7 @@ function showResults(R){
   $('rWho').textContent=R.players!=null?`${R.players} ${R.players===1?'player':'players'} today${R.simulated?`, plus ${R.simulated} simulated to fill the table`:''}. Updates as more people play.`:'Simulated table of 1,200 players.';
   $('rPar').innerHTML=`<div>High <code>${esc(R.bh.str)} = ${fmt(R.bh.r)}</code> ${fmt(Math.abs(R.bh.r-20))} off</div><div>Low <code>${esc(R.bl.str)} = ${fmt(R.bl.r)}</code> ${fmt(Math.abs(R.bl.r-1))} off</div>`;
   const head=R.mode==='daily'?`Twenty or One #${R.day}`:'Twenty or One, practice';
-  const txt=R.ok?`${head}\n${sideName} ${fmt(R.mine)} off${R.hitPar?' (par)':''}, rank ${R.rank}/${R.sideN}\n${hp}% High / ${100-hp}% Low, ×${R.mult.toFixed(2)}\n${R.pts} pts`:`${head}\nOut of time, 0 pts`;
+  const txt=R.ok?`${head}\n${sideName} ${fmt(R.mine)} off${R.hitPar?' (par)':''}, rank ${R.rank}/${R.sideN}\n${hp}% High / ${100-hp}% Low, ×${R.mult.toFixed(2)}\nscore ${R.pts}`:`${head}\nOut of time, score 0`;
   $('rText').textContent=txt;$('copy').dataset.t=txt;$('copy').textContent='Copy result';
   $('results').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -471,17 +471,17 @@ function renderStats(){
   const days=new Set(all.filter(x=>x.mode==='daily').map(x=>x.day));
   let streak=0,d=dayNum();if(!days.has(d))d--;while(days.has(d)){streak++;d--}
   let best=0,run=0,prev=null;[...days].sort((a,b)=>a-b).forEach(x=>{run=prev===x-1?run+1:1;best=Math.max(best,run);prev=x});
-  const cells=[[H.length,'Hands'],[streak,'Daily streak'],[fmt(avg(H.map(x=>x.pts))),'Average points'],[best,'Longest streak'],
+  const cells=[[H.length,'Hands'],[streak,'Daily streak'],[fmt(avg(H.map(x=>x.pts))),'Average score'],[best,'Longest streak'],
     [Math.max(...H.map(x=>x.pts)),'Best hand'],[pct(okH.filter(x=>x.hitPar).length/Math.max(1,H.length)),'Matched best possible'],
     [fmt(avg(okH.map(x=>x.mine))),'Average distance'],[pct(H.filter(x=>x.side==='HI').length/H.length),'Called High'],
     [fmt(avg(okH.map(x=>x.secs).filter(x=>x!=null)))+'s','Average time'],[H.length-okH.length,'Timed out']];
   $('sGrid').innerHTML=cells.map(([b,s])=>`<div><b class="num">${b}</b><span>${s}</span></div>`).join('');
   const last=H.slice(-30),mx=Math.max(100,...last.map(x=>x.pts));
-  $('sChart').innerHTML=last.map(x=>`<div class="${!x.ok?'x':x.side==='HI'?'h':'l'}" style="height:${Math.max(2,x.pts/mx*100)}%" title="${x.pts} pts"></div>`).join('');
+  $('sChart').innerHTML=last.map(x=>`<div class="${!x.ok?'x':x.side==='HI'?'h':'l'}" style="height:${Math.max(2,x.pts/mx*100)}%" title="score ${x.pts}"></div>`).join('');
   const row=s=>{const g=H.filter(x=>x.side===s),go=g.filter(x=>x.ok);
     return`<tr><td>${s==='HI'?'High':'Low'}</td><td class="r num">${g.length}</td><td class="r num">${fmt(avg(g.map(x=>x.pts)))}</td><td class="r num">${fmt(avg(go.map(x=>x.mine)))}</td><td class="r num">${go.length?pct(go.filter(x=>x.hitPar).length/go.length):'–'}</td><td class="r num">${go.length?'×'+avg(go.map(x=>x.mult)).toFixed(2):'–'}</td></tr>`};
-  $('sSide').innerHTML=`<tr><th>Side</th><th class="r">Hands</th><th class="r">Avg pts</th><th class="r">Avg off</th><th class="r">Par</th><th class="r">Avg bonus</th></tr>${row('HI')}${row('LO')}`;
-  $('sHist').innerHTML=`<tr><th>Hand</th><th>Equation</th><th>Side</th><th class="r">Off</th><th class="r">Rank</th><th class="r">Pts</th></tr>`+
+  $('sSide').innerHTML=`<tr><th>Side</th><th class="r">Hands</th><th class="r">Avg score</th><th class="r">Avg off</th><th class="r">Par</th><th class="r">Avg bonus</th></tr>${row('HI')}${row('LO')}`;
+  $('sHist').innerHTML=`<tr><th>Hand</th><th>Equation</th><th>Side</th><th class="r">Off</th><th class="r">Rank</th><th class="r">Score</th></tr>`+
     H.slice(-20).reverse().map(x=>`<tr><td class="num">${x.mode==='daily'?'#'+x.day:'Practice'}</td><td class="num">${x.ok?esc(x.expr):'Out of time'}</td><td>${x.side==='HI'?'High':'Low'}</td><td class="r num">${x.ok?fmt(x.mine):'–'}</td><td class="r num">${x.ok?x.rank+'/'+x.sideN:'–'}</td><td class="r num">${x.pts}</td></tr>`).join('');
 }
 

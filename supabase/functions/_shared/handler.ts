@@ -71,7 +71,7 @@ export function createHandler(store: Store, cfg: Config) {
     if (row.timed_out || row.dist === null || !row.side) {
       return { ...base, ok: false, timeout: true, pts: 0, table: summary };
     }
-    const s = standing({ side: row.side, d: row.dist }, table);
+    const s = standing({ side: row.side, d: row.dist }, table, base.par[row.side].d);
     return { ...base, ok: true, timeout: false, ...s, hitPar: row.dist <= base.par[row.side].d + 1e-9, table: summary };
   }
 
