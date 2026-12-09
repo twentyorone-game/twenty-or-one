@@ -20,7 +20,7 @@ It's a solo, once-a-day take on the Equation Hi-Lo game from a Netflix competiti
 - Normal hands have `+ − ÷`. A **Q** swaps `−` for `×`. A **J** adds `√`, which can go on one number.
 - `×` and `÷` come before `+` and `−`. No parentheses.
 - You get 90 seconds from when you press Start.
-- **Points** = 100 × the share of your side you beat × a crowd bonus. The bonus is 0.5 ÷ the share of the table on your side, clamped to 0.4–5.
+- **Score** = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and drops as $1 / (1 + 2 \cdot \text{extra distance})$. The crowd bonus is 0.5 ÷ the share of the table on your side, clamped to 0.4–5. A best-possible answer on an evenly split table scores about 100.
 
 ## How the backend keeps it fair
 

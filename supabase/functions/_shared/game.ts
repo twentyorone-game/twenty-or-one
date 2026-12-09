@@ -161,7 +161,14 @@ export const BUCKETS = [0, 0.25, 0.5, 1, 2, 5, Infinity];
 export const bucketOf = (d: number) => BUCKETS.findIndex((b) => d <= b + EPS);
 
 // Scores one player against everyone else on the table (excluding themselves).
-export function standing(me: { side: Side; d: number }, others: { side: Side; d: number }[]) {
+// Score = (70% accuracy vs the best possible answer + 30% share of your side beaten) x crowd bonus.
+// Accuracy is 1 at the best possible answer and falls off as 1 / (1 + 2 * extra distance).
+export function score(d: number, par: number, pctBeat: number, mult: number) {
+  const acc = 1 / (1 + 2 * Math.max(0, d - par));
+  return Math.max(1, Math.round(100 * (0.7 * acc + 0.3 * pctBeat) * mult));
+}
+
+export function standing(me: { side: Side; d: number }, others: { side: Side; d: number }[], par = 0) {
   const same = others.filter((p) => p.side === me.side);
   let beat = 0, better = 0;
   for (const p of same) {
@@ -173,7 +180,7 @@ export function standing(me: { side: Side; d: number }, others: { side: Side; d:
   const pctBeat = same.length ? beat / same.length : 1;
   const share = (same.length + 1) / total;
   const mult = Math.min(5, Math.max(0.4, 0.5 / share));
-  return { pctBeat, rank: better + 1, sideN: same.length + 1, share, mult, pts: Math.round(100 * pctBeat * mult) };
+  return { pctBeat, rank: better + 1, sideN: same.length + 1, share, mult, pts: score(me.d, par, pctBeat, mult) };
 }
 
 export function sideSummary(players: { side: Side; d: number }[]) {
