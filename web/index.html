@@ -27,7 +27,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--felt);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;min-height:100svh}
-button{font:inherit;cursor:pointer}
+button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:3px}
 .wrap{max-width:820px;margin:0 auto;padding:20px max(4vw,16px) 48px}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -72,11 +72,11 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
     <h2 id="helpTitle">How to play</h2>
     <ol>
       <li>Everyone gets the same four cards each day.</li>
-      <li>Use <b>every number and every operator once</b>. × and ÷ go first. No parentheses.</li>
+      <li>Use <b>every number and every operator once</b>. × and ÷ go first, and you can add parentheses.</li>
       <li>Call <b>High</b> (closest to 20) or <b>Low</b> (closest to 1). Most people call Low, so a good High answer is worth more.</li>
     </ol>
-    <div class="ex">Cards <b>7 3 5 2</b> with <b>+ × ÷</b><br><b>3 + 5 ÷ 2 × 7 = 20.5</b>, call High, 0.5 off.</div>
-    <p class="small">You get 90 seconds once you press Start. A Q swaps − for ×. A J adds √ for one number.</p>
+    <div class="ex">Cards <b>7 3 5 2</b> with <b>+ × ÷</b><br><b>(3 + 7) × 2 ÷ 5 = 4</b>, or <b>3 + 5 ÷ 2 × 7 = 20.5</b>, call High, 0.5 off.</div>
+    <p class="small"><b>Hard mode</b> takes the parentheses away. A Q swaps − for ×. A J adds √ for one number. There’s no time limit, but your time is shown at the end.</p>
     <button class="start" id="helpGo">Got it</button>
   </div>
 </dialog>
@@ -92,12 +92,14 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
 .card .ix{position:absolute;left:7px;top:5px;font:600 14px/1 Archivo,sans-serif;text-align:center}
 .card .ix i{display:block;font-style:normal;font-size:13px}
 .card.red{color:var(--red)}
-.card:hover:not(:disabled){transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}
+@media (hover:hover){.card:hover:not(:disabled){transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}}
+.card:active:not(:disabled){transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
 .card:disabled{opacity:.22;cursor:default;transform:none;box-shadow:none}
 .card.op{background:var(--ink);color:var(--felt)}
 .card.op .big{font-family:Archivo,sans-serif;font-weight:500}
 .card.op.special{background:var(--hi);color:#fff;border-color:var(--hi)}
 .card.op.armed{transform:translate(-2px,-4px);outline:3px solid var(--ink);outline-offset:3px}
+.card.op.par{background:var(--card);color:var(--ink);border-style:dashed;box-shadow:none}
 .lbl{font-size:13px;color:var(--dim);text-align:center;margin:12px 0 8px}
 .ops{margin-top:12px}
 .ops .card{width:clamp(54px,13vw,70px)}
@@ -113,12 +115,13 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
 
 <style>
 .railbox{margin-top:26px;background:var(--rail);border-radius:6px;padding:16px}
-.slots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:center}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1.35fr) minmax(0,.85fr)) minmax(0,1.35fr);gap:6px;align-items:center}
 .slot{height:56px;border-radius:6px;border:1.5px dashed color-mix(in srgb,var(--ink) 30%,transparent);display:grid;place-items:center;font:800 26px/1 Archivo,system-ui,sans-serif;font-stretch:112%}
 .slot.o{font-family:Archivo,sans-serif;font-size:22px;height:44px}
 .slot.f{border:2px solid var(--ink);background:var(--card);color:var(--cardink)}
 .slot.o.f{background:transparent;color:var(--ink);border-color:color-mix(in srgb,var(--ink) 35%,transparent)}
 .slot.next{border-color:var(--ink);border-style:solid}
+.slot.p{font-size:clamp(15px,4.2vw,22px);letter-spacing:-.02em;white-space:nowrap}
 .readout{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;margin-top:14px;min-height:44px}
 .val{font:800 clamp(30px,7vw,44px)/1 Archivo,system-ui,sans-serif;font-stretch:112%;white-space:nowrap}
 .dist{font-size:14px;color:var(--dim)}
@@ -140,8 +143,8 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
   <div class="tools">
     <button class="ghost" id="undo">Undo</button>
     <button class="ghost" id="clear">Clear</button>
-    <span class="timer num" id="timer">1:30</span>
-    <label class="chk"><input type="checkbox" id="hard"> Hide value</label>
+    <span class="timer num" id="timer" aria-label="time taken">0:00</span>
+    <label class="chk"><input type="checkbox" id="hide"> Hide value</label>
   </div>
 </section>
 
@@ -150,18 +153,25 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
 .side{border-radius:6px;border:2px solid transparent;padding:12px 14px;min-height:64px;color:#fff;font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
 .side span{font:800 30px/1 Archivo,system-ui,sans-serif;font-stretch:112%}
 .side.hi{background:var(--hi)}.side.lo{background:var(--lo)}
-.side[aria-pressed=false]{opacity:.45}
+.call.chosen .side[aria-pressed=false]{opacity:.45}
 .side[aria-pressed=true]{border-color:var(--ink);box-shadow:4px 4px 0 var(--ink)}
 .side:disabled{cursor:default}
 .submit{grid-column:1/-1;background:var(--ink);color:var(--felt2);border:0;border-radius:6px;min-height:54px;font-weight:700;font-size:17px}
 .submit:disabled{opacity:.35;cursor:default}
-.start{display:block;margin:26px auto 0;background:var(--ink);color:var(--felt);border:0;border-radius:6px;min-height:54px;padding:0 36px;font-weight:700;font-size:17px}
+.modepick{display:flex;justify-content:center;gap:8px;margin:26px 0 0}
+.modepick .pill{display:flex;flex-direction:column;align-items:center;line-height:1.15;padding:8px 18px;min-width:120px}
+.modepick .pill small{font-weight:500;font-size:12px;opacity:.75}
+.start{display:block;margin:16px auto 0;background:var(--ink);color:var(--felt);border:0;border-radius:6px;min-height:54px;padding:0 36px;font-weight:700;font-size:17px}
 </style>
 <section>
   <div class="call" id="call">
     <button class="side hi" id="sHi" aria-pressed="false">High <span>20</span></button>
     <button class="side lo" id="sLo" aria-pressed="false">Low <span>1</span></button>
     <button class="submit" id="submit" disabled>Lock in</button>
+  </div>
+  <div class="modepick" id="modePick" role="group" aria-label="Mode">
+    <button class="pill" id="pNormal" aria-pressed="true">Normal<small>with ( )</small></button>
+    <button class="pill" id="pHard" aria-pressed="false">Hard<small>no ( )</small></button>
   </div>
   <button class="start" id="start">Start</button>
 </section>
@@ -264,7 +274,7 @@ details p{margin:8px 0}
 <details>
   <summary>Scoring and rules</summary>
   <p>Score = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and halves at 0.5 past it. The crowd bonus is 0.5 ÷ the share of the table on your side, from 0.4 to 5, so an even split gives ×1. A best-possible answer on an even table scores about 100.</p>
-  <p>A Q swaps your − for ×. A J adds √, which can go on one number. × and ÷ come before + and −. No parentheses.</p>
+  <p>A Q swaps your − for ×. A J adds √, which can go on one number. × and ÷ come before + and −. Normal mode lets you add parentheses; hard mode doesn't. Normal and hard players are scored on separate tables.</p>
   <p>Your table is everyone who played today's hand. Early in the day it's filled out with simulated players, and the results say how many are real. Your history and streak are kept in this browser.</p>
 </details>
 
@@ -279,7 +289,9 @@ details p{margin:8px 0}
 const $=id=>document.getElementById(id);
 const SUITS=['♣','♦','♥','♠'], NAME={1:'A',11:'J',12:'Q',13:'K'};
 const OPS={'+':'+','-':'−','*':'×','/':'÷'};
-const EPS=1e-9, CROWD=1200, TIME=90;
+const EPS=1e-9, CROWD=1200, MAXP=3;
+const MKEY='twenty-or-one-hard';
+const prefHard=()=>{try{return localStorage.getItem(MKEY)==='1'}catch(e){return false}};
 const EPOCH=new Date(2026,11,1);
 const HKEY='twenty-or-one-history';
 const API=(window.TWENTY_CONFIG&&window.TWENTY_CONFIG.api)||'';
@@ -313,22 +325,33 @@ function deal(seed){
   }
   return{nums,ops:special==='Q'?['+','*','/']:['+','-','/'],special};
 }
-function evaluate(ns,os){
-  const terms=[ns[0]],signs=[];
-  for(let i=0;i<os.length;i++){const o=os[i],x=ns[i+1];
-    if(o==='*')terms[terms.length-1]*=x;
-    else if(o==='/'){if(x===0)return null;terms[terms.length-1]/=x}
-    else{signs.push(o);terms.push(x)}}
-  let t=terms[0];signs.forEach((s,i)=>{t=s==='+'?t+terms[i+1]:t-terms[i+1]});return t;
+// Standard precedence with parentheses: items are numbers, '+','-','*','/', '(' and ')'.
+function evalInfix(items){
+  let p=0,bad=false;
+  const prim=()=>{const t=items[p++];if(t==='('){const v=sum();if(items[p++]!==')')bad=true;return v}if(typeof t==='number')return t;bad=true;return NaN};
+  const prod=()=>{let v=prim();while(items[p]==='*'||items[p]==='/'){const o=items[p++],x=prim();if(o==='*')v*=x;else{if(Math.abs(x)<1e-12)bad=true;v/=x}}return v};
+  const sum=()=>{let v=prod();while(items[p]==='+'||items[p]==='-'){const o=items[p++],x=prod();v=o==='+'?v+x:v-x}return v};
+  const v=sum();return bad||p!==items.length||!isFinite(v)?null:v;
 }
 function perms(a){if(a.length<2)return[a];const out=[];a.forEach((x,i)=>perms(a.slice(0,i).concat(a.slice(i+1))).forEach(p=>out.push([x,...p])));return out}
-function allEqs(h){
+const PREC={'+':1,'-':1,'*':2,'/':2};
+// joins two sub-expressions with only the parentheses the result needs
+function join(a,o,b){
+  if(!a||!b)return null;let v;
+  if(o==='+')v=a.v+b.v;else if(o==='-')v=a.v-b.v;else if(o==='*')v=a.v*b.v;else{if(Math.abs(b.v)<1e-12)return null;v=a.v/b.v}
+  const p=PREC[o],l=a.p<p?`(${a.s})`:a.s,r=b.p<p||(b.p===p&&(o==='-'||o==='/'))?`(${b.s})`:b.s;
+  return{v,s:`${l} ${OPS[o]} ${r}`,p};
+}
+function allEqs(h,parens){
   const vs=h.nums.map(c=>val(c.r)),out=[],seen=new Set();
   const sq=h.special==='J'?[-1,0,1,2,3]:[-1];
   for(const p of perms([0,1,2,3]))for(const o of perms(h.ops))for(const si of sq){
     const nv=p.map(i=>vs[i]);const key=nv.join()+o.join()+si;if(seen.has(key))continue;seen.add(key);
-    const r=evaluate(nv.map((v,i)=>i===si?Math.sqrt(v):v),o);if(r===null)continue;
-    out.push({r,str:nv.map((v,i)=>(i===si?'√':'')+v+(i<3?' '+OPS[o[i]]+' ':'')).join('')});
+    const n=nv.map((v,i)=>({v:i===si?Math.sqrt(v):v,s:(i===si?'√':'')+v,p:3}));
+    const shapes=parens?[join(join(join(n[0],o[0],n[1]),o[1],n[2]),o[2],n[3]),join(join(n[0],o[0],join(n[1],o[1],n[2])),o[2],n[3]),
+      join(join(n[0],o[0],n[1]),o[1],join(n[2],o[2],n[3])),join(n[0],o[0],join(join(n[1],o[1],n[2]),o[2],n[3])),join(n[0],o[0],join(n[1],o[1],join(n[2],o[2],n[3])))]
+      :[evalInfix([n[0].v,o[0],n[1].v,o[1],n[2].v,o[2],n[3].v])].map(r=>r===null?null:{v:r,s:n.map((x,i)=>x.s+(i<3?' '+OPS[o[i]]+' ':'')).join('')});
+    for(const g of shapes)if(g&&isFinite(g.v))out.push({r:g.v,str:g.s});
   }
   return out;
 }
@@ -354,32 +377,34 @@ function cardHTML(c,i){const red=c.s===1||c.s===2;const n=NAME[c.r]||c.r;
 function newGame(mode,seed){
   clearInterval(S.tick);
   const h=deal(seed);
-  S={mode,seed,h,eqs:allEqs(h),tokens:[],sqArm:false,side:null,phase:'intro',left:TIME,tick:null,day:mode==='daily'?dayNum():null};
+  const hard=prefHard();
+  S={mode,seed,h,hard,items:[],sqArm:false,side:null,phase:'intro',el:0,tick:null,day:mode==='daily'?dayNum():null};
   setView('play');
   $('dayTag').textContent=mode==='daily'?'#'+S.day:'';
-  $('handLbl').textContent=mode==='daily'?'Daily hand':'Practice hand';
   $('results').style.display='none';$('rail').style.display='';
-  if(mode==='daily'&&ONLINE){S.online=true;S.h=PLACEHOLDER;S.eqs=[];S.phase='intro';renderAll();$('start').disabled=true;$('dist').textContent='Connecting…';
+  if(mode==='daily'&&ONLINE){S.online=true;S.h=PLACEHOLDER;S.phase='intro';renderAll();$('start').disabled=true;$('dist').textContent='Connecting…';
     api('status').then(b=>{if(S.mode!=='daily')return;S.day=b.day;$('dayTag').textContent='#'+b.day;$('start').disabled=false;
       if(b.state==='started')applyStarted(b);else if(b.state==='done')applyDone(b,false);else{renderAll()}})
-    .catch(e=>{$('dist').textContent='Can’t reach the game server. Practice mode still works.';});
+    .catch(e=>{if(S.mode!=='daily')return;$('start').disabled=false;$('dist').textContent='Can’t reach the game server. Try Start again, or play Practice.';});
     return}
   if(mode==='daily'){const saved=loadDaily();if(saved){S.phase='done';renderAll();showResults(saved);return}}
   renderAll();
 }
 function applyStarted(b){
-  S.h=b.hand;S.phase='build';S.offset=Date.parse(b.serverNow)-Date.now();S.deadline=Date.parse(b.deadline);
-  const tick=()=>{S.left=Math.max(0,Math.ceil((S.deadline-(Date.now()+S.offset))/1000));if(S.left<=0)finish(true);else renderAll()};
+  S.h=b.hand;S.hard=b.hard!==false;S.phase='build';S.offset=Date.parse(b.serverNow)-Date.now();S.t0=Date.parse(b.startedAt)-S.offset;
+  renderAll();
+  // no time limit; the clock just shows time taken. It only redraws itself, never the cards.
+  const tick=()=>{S.el=Math.max(0,Math.floor((Date.now()-S.t0)/1000));renderTimer()};
   clearInterval(S.tick);S.tick=setInterval(tick,250);tick();
 }
 const bIdx=d=>[0,.25,.5,1,2,5,1/0].findIndex(b=>d<=b+EPS);
 function fromServer(x,hand){const side=x.side||'LO';return{ok:x.ok,timeout:x.timeout,side,mine:x.d,r:x.r,expr:x.expr||'',
   pctBeat:x.pctBeat,rank:x.rank,sideN:x.sideN,share:x.share,mult:x.mult,pts:x.pts,par:x.par?x.par[side].d:null,hitPar:!!x.hitPar,secs:x.secs,
-  hi:x.table.HI,lo:x.table.LO,myB:x.ok?bIdx(x.d):-1,bh:x.par.HI,bl:x.par.LO,day:x.day,mode:'daily',special:hand&&hand.special,at:Date.now(),
+  hi:x.table.HI,lo:x.table.LO,myB:x.ok?bIdx(x.d):-1,bh:x.par.HI,bl:x.par.LO,day:x.day,mode:'daily',hard:x.hard!==false,special:hand&&hand.special,at:Date.now(),
   players:x.players,simulated:x.simulated}}
 function applyDone(b,fresh){
   clearInterval(S.tick);if(b.hand)S.h=b.hand;S.phase='done';
-  const R=fromServer(b.result,S.h);
+  const R=fromServer(b.result,S.h);S.hard=R.hard;
   if(fresh||!getHist().some(x=>x.mode==='daily'&&x.day===R.day))addHistory(R);
   renderAll();showResults(R);
 }
@@ -390,51 +415,112 @@ function setView(v){view=v;
   $('play').style.display=v==='play'?'':'none';$('stats').style.display=v==='stats'?'block':'none';
   if(v==='stats')renderStats();
 }
-const nextKind=()=>S.tokens.length%2===0?'n':'o';
-const usedN=i=>S.tokens.some(t=>t.k==='n'&&t.i===i);
-const usedO=i=>S.tokens.some(t=>t.k==='o'&&t.i===i);
-const sqUsed=()=>S.tokens.some(t=>t.sq);
-const tokStr=t=>t.k==='n'?(t.sq?'√':'')+val(S.h.nums[t.i].r):OPS[S.h.ops[t.i]];
-function current(){
-  const t=S.tokens;if(!t.length)return null;
-  const end=t.length%2===1?t.length:t.length-1,ns=[],os=[];
-  for(let j=0;j<end;j++){const x=t[j];if(x.k==='n'){const v=val(S.h.nums[x.i].r);ns.push(x.sq?Math.sqrt(v):v)}else os.push(S.h.ops[x.i])}
-  return{r:evaluate(ns,os),complete:t.length===7};
+// S.items is what the player tapped, in order: {k:'n',i,sq} {k:'o',i} {k:'('} {k:')',auto}.
+// shape() turns it into the server's tokens, where each number carries its parentheses (lp, rp).
+function shape(){
+  let nN=0,nO=0,depth=0,opened=0,pend=0;const toks=[];
+  for(const x of S.items){
+    if(x.k==='('){depth++;opened++;pend++}
+    else if(x.k===')'){depth--;toks[toks.length-1].rp++}
+    else if(x.k==='n'){toks.push({k:'n',i:x.i,sq:!!x.sq,lp:pend,rp:0});pend=0;nN++}
+    else{toks.push({k:'o',i:x.i});nO++}
+  }
+  return{toks,nN,nO,depth,opened,pend};
 }
-function renderAll(){
-  const intro=S.phase==='intro',done=S.phase==='done';
+const nextKind=()=>{const z=shape();return z.nN===z.nO?'n':'o'};
+const usedN=i=>S.items.some(t=>t.k==='n'&&t.i===i);
+const usedO=i=>S.items.some(t=>t.k==='o'&&t.i===i);
+const sqUsed=()=>S.items.some(t=>t.sq);
+function canOpen(){const z=shape();return!S.hard&&z.nN===z.nO&&z.opened<MAXP&&z.depth+1<=3-z.nN}
+function canClose(){const z=shape(),last=z.toks[z.toks.length-1];return!S.hard&&z.nN>z.nO&&z.depth>0&&last.lp===0}
+const numStr=t=>'('.repeat(t.lp||0)+(t.sq?'√':'')+val(S.h.nums[t.i].r)+')'.repeat(t.rp||0);
+const tokStr=t=>t.k==='n'?numStr(t):OPS[S.h.ops[t.i]];
+// value of what's built so far, closing any open parentheses
+function current(){
+  const it=S.items.slice();
+  while(it.length&&(it[it.length-1].k==='o'||it[it.length-1].k==='('))it.pop();
+  if(!it.length)return null;
+  const list=[];let depth=0;
+  for(const x of it){if(x.k==='('){depth++;list.push('(')}else if(x.k===')'){depth--;list.push(')')}
+    else if(x.k==='n'){const v=val(S.h.nums[x.i].r);list.push(x.sq?Math.sqrt(v):v)}else list.push(S.h.ops[x.i])}
+  while(depth-->0)list.push(')');
+  const z=shape();
+  return{r:evalInfix(list),complete:z.nN===4&&z.nO===3&&z.depth===0};
+}
+// Cards are only rebuilt when the hand or mode changes, so a tap is never lost to a redraw.
+function buildCards(){
+  const intro=S.phase==='intro',key=JSON.stringify([S.h,intro,S.hard]);
+  if(S.cardKey===key)return;S.cardKey=key;
   $('table').classList.toggle('facedown',intro);
   $('nums').innerHTML=S.h.nums.map(cardHTML).join('');
   let ops=S.h.ops.map((o,i)=>`<button class="card op${S.h.special==='Q'&&o==='*'?' special':''}" data-o="${i}" aria-label="operator ${OPS[o]}"><span class="big">${OPS[o]}</span></button>`).join('');
-  if(S.h.special==='J')ops+=`<button class="card op special${S.sqArm?' armed':''}" id="sqrt" aria-label="square root"><span class="big">√</span></button>`;
+  if(S.h.special==='J')ops+=`<button class="card op special" id="sqrt" aria-label="square root"><span class="big">√</span></button>`;
+  if(!S.hard)ops+=`<button class="card op par" id="lpar" aria-label="open parenthesis"><span class="big">(</span></button><button class="card op par" id="rpar" aria-label="close parenthesis"><span class="big">)</span></button>`;
   $('ops').innerHTML=ops;
-  document.querySelectorAll('[data-n]').forEach(b=>{const i=+b.dataset.n;b.disabled=intro||done||usedN(i)||nextKind()!=='n';b.onclick=()=>pick('n',i)});
-  document.querySelectorAll('[data-o]').forEach(b=>{const i=+b.dataset.o;b.disabled=intro||done||usedO(i)||nextKind()!=='o';b.onclick=()=>pick('o',i)});
-  const sq=$('sqrt');if(sq){sq.disabled=intro||done||sqUsed()||nextKind()!=='n';sq.onclick=()=>{S.sqArm=!S.sqArm;renderAll()}}
-  let sl='';for(let j=0;j<7;j++){const t=S.tokens[j];
-    sl+=`<div class="slot${j%2?' o':''}${t?' f':''}${j===S.tokens.length&&!intro&&!done?' next':''}">${t?tokStr(t):''}</div>`}
+  document.querySelectorAll('[data-n]').forEach(b=>{const i=+b.dataset.n;b.onclick=()=>pick('n',i)});
+  document.querySelectorAll('[data-o]').forEach(b=>{const i=+b.dataset.o;b.onclick=()=>pick('o',i)});
+  const sq=$('sqrt');if(sq)sq.onclick=()=>{if(sq.disabled)return;S.sqArm=!S.sqArm;renderAll()};
+  if($('lpar')){$('lpar').onclick=()=>{if(canOpen()){S.items.push({k:'('});renderAll()}};$('rpar').onclick=()=>{if(canClose()){S.items.push({k:')'});renderAll()}}}
+}
+function renderTimer(){
+  $('timer').textContent=`${Math.floor(S.el/60)}:${String(S.el%60).padStart(2,'0')}`;
+}
+function renderAll(){
+  const intro=S.phase==='intro',done=S.phase==='done',off=intro||done;
+  buildCards();
+  $('handLbl').textContent=(S.mode==='daily'?'Daily hand':'Practice hand')+(S.hard?' · Hard':' · Normal');
+  const nk=nextKind();
+  document.querySelectorAll('[data-n]').forEach(b=>{b.disabled=off||usedN(+b.dataset.n)||nk!=='n'});
+  document.querySelectorAll('[data-o]').forEach(b=>{b.disabled=off||usedO(+b.dataset.o)||nk!=='o'});
+  const sq=$('sqrt');if(sq){sq.disabled=off||sqUsed()||nk!=='n';sq.classList.toggle('armed',S.sqArm)}
+  if($('lpar')){$('lpar').disabled=off||!canOpen();$('rpar').disabled=off||!canClose()}
+  const z=shape();let sl='';
+  for(let j=0;j<7;j++){let t=z.toks[j],txt=t?tokStr(t):'';
+    if(!t&&j===z.toks.length&&z.pend)txt='('.repeat(z.pend)+(S.sqArm?'√':'');
+    else if(!t&&j===z.toks.length&&S.sqArm)txt='√';
+    sl+=`<div class="slot${j%2?' o':''}${t?' f':''}${/[()]/.test(txt)?' p':''}${j===z.toks.length&&!off?' next':''}">${txt}</div>`}
   $('slots').innerHTML=sl;
-  const c=current(),hard=$('hard').checked;
-  if(intro){$('val').innerHTML='&nbsp;';$('dist').textContent='90 seconds once you start.'}
-  else if(!c){$('val').innerHTML='&nbsp;';$('dist').textContent='Pick a number.'}
-  else if(hard&&!done){$('val').textContent='?';$('dist').textContent=c.complete?'Done. Call a side.':''}
+  const c=current(),hide=$('hide').checked;
+  if(intro){$('val').innerHTML='&nbsp;';$('dist').textContent=S.online&&$('start').disabled?$('dist').textContent:(S.hard?'No parentheses. ':'Parentheses allowed. ')+'No time limit.'}
+  else if(!c){$('val').innerHTML='&nbsp;';$('dist').textContent=z.pend?'Pick a number.':S.hard?'Pick a number.':'Pick a number, or ( to group.'}
+  else if(hide&&!done){$('val').textContent='?';$('dist').textContent=c.complete?'Done. Call a side.':''}
   else if(c.r===null){$('val').textContent='÷ 0';$('dist').textContent='Can’t divide by zero.'}
   else{$('val').textContent='= '+fmt(c.r);$('dist').innerHTML=`<b>${fmt(Math.abs(c.r-20))}</b> off 20 &nbsp; <b>${fmt(Math.abs(c.r-1))}</b> off 1`}
   $('sHi').setAttribute('aria-pressed',S.side==='HI');$('sLo').setAttribute('aria-pressed',S.side==='LO');
-  $('sHi').disabled=$('sLo').disabled=intro||done;
-  $('submit').disabled=!(c&&c.complete&&c.r!==null&&S.side)||done;
-  $('start').style.display=intro?'':'none';$('call').style.display=intro||done?'none':'';
-  $('undo').disabled=$('clear').disabled=intro||done||!S.tokens.length;
-  $('timer').textContent=`${Math.floor(S.left/60)}:${String(S.left%60).padStart(2,'0')}`;$('timer').classList.toggle('low',S.left<=15&&!done);
+  $('call').classList.toggle('chosen',!!S.side);
+  $('sHi').disabled=$('sLo').disabled=off;
+  const ready=!!(c&&c.complete&&c.r!==null);
+  $('submit').disabled=!(ready&&S.side)||done||!!S.sending;
+  $('submit').textContent=ready&&!S.side?'Pick High or Low':'Lock in';
+  $('start').style.display=intro?'':'none';$('call').style.display=off?'none':'';
+  $('modePick').style.display=intro?'':'none';
+  $('pNormal').setAttribute('aria-pressed',!S.hard);$('pHard').setAttribute('aria-pressed',S.hard);
+  $('undo').disabled=off||!(S.items.length||S.sqArm);$('clear').disabled=off||!(S.items.length||S.sqArm);
+  if(intro)S.el=0;
+  renderTimer();
 }
 function pick(k,i){
-  if(k==='n'){S.tokens.push({k,i,sq:S.sqArm});S.sqArm=false}else S.tokens.push({k,i});
+  if(S.phase!=='build'||nextKind()!==k||(k==='n'?usedN(i):usedO(i)))return;
+  if(k==='n'){S.items.push({k,i,sq:S.sqArm});S.sqArm=false;
+    // close whatever is still open once the last number is in
+    const z=shape();if(z.nN===4)for(let d=z.depth;d>0;d--)S.items.push({k:')',auto:true})}
+  else S.items.push({k,i});
   renderAll();
 }
+function undo(){
+  if(S.sqArm){S.sqArm=false;renderAll();return}
+  while(S.items.length&&S.items[S.items.length-1].auto)S.items.pop();
+  S.items.pop();renderAll();
+}
+function setMode(hard){
+  if(S.phase!=='intro')return;
+  try{localStorage.setItem(MKEY,hard?'1':'0')}catch(e){}
+  S.hard=hard;S.items=[];renderAll();
+}
 function start(){
-  if(S.online){$('start').disabled=true;api('start').then(b=>{$('start').disabled=false;S.day=b.day;if(b.state==='done')applyDone(b,false);else applyStarted(b)}).catch(e=>{$('start').disabled=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t start. Try again.'});return}
-  S.phase='build';S.left=TIME;S.t0=Date.now();renderAll();
-  S.tick=setInterval(()=>{S.left--;if(S.left<=0){S.left=0;finish(true)}else renderAll()},1000)}
+  if(S.online){$('start').disabled=true;api('start',{mode:S.hard?'hard':'normal'}).then(b=>{$('start').disabled=false;S.day=b.day;if(b.state==='done')applyDone(b,false);else applyStarted(b)}).catch(e=>{$('start').disabled=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t start. Try again.'});return}
+  S.phase='build';S.el=0;S.t0=Date.now();renderAll();
+  S.tick=setInterval(()=>{S.el=Math.floor((Date.now()-S.t0)/1000);renderTimer()},250)}
 
 function finish(timeout){
   clearInterval(S.tick);
@@ -442,32 +528,33 @@ function finish(timeout){
     if(S.sending)return;
     const c=current(),ready=c&&c.complete&&c.r!==null&&S.side;
     if(ready){S.sending=true;$('submit').disabled=true;
-      api('submit',{tokens:S.tokens.map(t=>t.k==='n'?{k:'n',i:t.i,sq:!!t.sq}:{k:'o',i:t.i}),side:S.side})
+      const toks=shape().toks.map(t=>t.k==='n'?{k:'n',i:t.i,sq:!!t.sq,...(t.lp?{lp:t.lp}:{}),...(t.rp?{rp:t.rp}:{})}:{k:'o',i:t.i});
+      api('submit',{tokens:toks,side:S.side})
         .then(b=>{S.sending=false;applyDone(b,true)})
-        .catch(e=>{S.sending=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t submit: '+e.message;if(!timeout)applyStarted({hand:S.h,serverNow:new Date(Date.now()+S.offset).toISOString(),deadline:new Date(S.deadline).toISOString()});else renderAll()});
+        .catch(e=>{S.sending=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t submit: '+e.message;if(!timeout)applyStarted({hand:S.h,hard:S.hard,serverNow:new Date(Date.now()+S.offset).toISOString(),startedAt:new Date(S.t0+S.offset).toISOString()});else renderAll()});
     }else{S.phase='done';renderAll();$('dist').textContent='Out of time.';
       setTimeout(()=>api('status').then(b=>{if(b.state==='done')applyDone(b,true)}).catch(()=>{}),6500)}
     return;
   }
   const c=current(),ok=!!(c&&c.complete&&c.r!==null);
   const side=S.side||'LO',target=side==='HI'?20:1;
-  const ppl=crowd(S.eqs,S.seed);
+  const eqs=allEqs(S.h,!S.hard),ppl=crowd(eqs,S.seed^(S.hard?0:0x9e3779b9));
   const mine=ok?Math.abs(c.r-target):1/0;
   const same=ppl.filter(p=>p.side===side);
   let beat=0,better=0;same.forEach(p=>{if(p.d>mine+EPS)beat++;else if(Math.abs(p.d-mine)<=EPS)beat+=.5;else better++});
   const pctBeat=same.length?beat/same.length:1;
   const share=(same.length+1)/(CROWD+1);
   const mult=Math.min(5,Math.max(.4,.5/share));
-  const best=t=>S.eqs.reduce((a,e)=>Math.abs(e.r-t)<Math.abs(a.r-t)-EPS?e:a);
+  const best=t=>eqs.reduce((a,e)=>Math.abs(e.r-t)<Math.abs(a.r-t)-EPS?e:a);
   const bh=best(20),bl=best(1);
   const par=Math.abs((side==='HI'?bh:bl).r-target);
   const pts=ok?Math.max(1,Math.round(100*(0.7/(1+2*Math.max(0,mine-par))+0.3*pctBeat)*mult)):0;
   const B=[0,.25,.5,1,2,5,1/0],bi=d=>B.findIndex(b=>d<=b+EPS);
   const sideStats=s=>{const g=ppl.filter(p=>p.side===s).map(p=>p.d);const counts=B.map(()=>0);g.forEach(d=>counts[bi(d)]++);
     return{n:g.length+(s===side?1:0),exact:g.filter(d=>d<EPS).length,med:median(g),counts}};
-  const res={v:2,ok,timeout:!!timeout&&!ok,side,mine:ok?mine:null,r:ok?c.r:null,expr:ok?S.tokens.map(tokStr).join(' '):'',
+  const res={v:2,ok,timeout:!!timeout&&!ok,side,mine:ok?mine:null,r:ok?c.r:null,expr:ok?shape().toks.map(tokStr).join(' '):'',
     pctBeat,rank:better+1,sideN:same.length+1,share,mult,pts,par,hitPar:ok&&mine<=par+EPS,
-    secs:Math.min(TIME,Math.round((Date.now()-(S.t0||Date.now()))/1000)),
+    secs:Math.round((Date.now()-(S.t0||Date.now()))/1000),hard:S.hard,
     hi:sideStats('HI'),lo:sideStats('LO'),myB:ok?bi(mine):-1,
     bh:{str:bh.str,r:bh.r},bl:{str:bl.str,r:bl.r},day:S.day,mode:S.mode,special:S.h.special,at:Date.now()};
   S.phase='done';
@@ -516,7 +603,7 @@ function showResults(R){
       <div class="sline">Median ${fmt(st.med)} off, ${st.exact} exact</div></div>`};
   $('rSides').innerHTML=box('HI',R.hi)+box('LO',R.lo);
   $('rWho').textContent=R.players!=null?`${R.players} ${R.players===1?'player':'players'} today${R.simulated?`, plus ${R.simulated} simulated to fill the table`:''}. Updates as more people play.`:'Simulated table of 1,200 players.';
-  $('rPar').innerHTML=`<div>High <code>${esc(R.bh.str)} = ${fmt(R.bh.r)}</code> ${fmt(Math.abs(R.bh.r-20))} off</div><div>Low <code>${esc(R.bl.str)} = ${fmt(R.bl.r)}</code> ${fmt(Math.abs(R.bl.r-1))} off</div>`;
+  $('rPar').innerHTML=`<div class="sline" style="margin:0">${R.hard===false?'With parentheses.':'Without parentheses.'}</div><div>High <code>${esc(R.bh.str)} = ${fmt(R.bh.r)}</code> ${fmt(Math.abs(R.bh.r-20))} off</div><div>Low <code>${esc(R.bl.str)} = ${fmt(R.bl.r)}</code> ${fmt(Math.abs(R.bl.r-1))} off</div>`;
   // tier, streak, countdown and a spoiler-free share text
   const t=tierOf(R);
   const st=streakInfo();
@@ -524,7 +611,7 @@ function showResults(R){
   $('rNext').textContent=(R.mode==='daily'?`Next hand in ${untilNext()}. `:'')+(st.streak?`Streak ${st.streak}. `:'')+`${st.played} daily ${st.played===1?'hand':'hands'} played.`;
   const sq=R.side==='HI'?'🟥':'🟦',filled=R.ok?t.blocks:0;
   const bar=sq.repeat(filled)+'⬜'.repeat(5-filled);
-  const head=R.mode==='daily'?`Twenty or One #${R.day}`:'Twenty or One (practice)';
+  const head=(R.mode==='daily'?`Twenty or One #${R.day}`:'Twenty or One (practice)')+(R.hard?' · Hard':'');
   const txt=R.ok
     ?`${head}\n${sideName} ${bar} ${t.name}\n${R.pts} pts · ${hp>=50?hp:100-hp}% went ${hp>=50?'High':'Low'}${st.streak>1&&R.mode==='daily'?` · 🔥${st.streak}`:''}\n${SITE}`
     :`${head}\nOut of time ⏱️\n${SITE}`;
@@ -536,7 +623,7 @@ const dKey=d=>'twenty-or-one-'+d;
 function saveDaily(r){try{localStorage.setItem(dKey(r.day),JSON.stringify(r))}catch(e){}}
 function loadDaily(){try{const v=localStorage.getItem(dKey(S.day));return v?JSON.parse(v):null}catch(e){return null}}
 function getHist(){try{return JSON.parse(localStorage.getItem(HKEY)||'[]')}catch(e){return[]}}
-function addHistory(r){const h=getHist();h.push({mode:r.mode,day:r.day,pts:r.pts,side:r.side,ok:r.ok,mine:r.mine,par:r.par,hitPar:r.hitPar,rank:r.rank,sideN:r.sideN,mult:r.mult,secs:r.secs,expr:r.expr,special:r.special,at:r.at});
+function addHistory(r){const h=getHist();h.push({mode:r.mode,day:r.day,pts:r.pts,side:r.side,ok:r.ok,mine:r.mine,par:r.par,hitPar:r.hitPar,rank:r.rank,sideN:r.sideN,mult:r.mult,secs:r.secs,expr:r.expr,special:r.special,hard:r.hard,at:r.at});
   try{localStorage.setItem(HKEY,JSON.stringify(h.slice(-500)))}catch(e){}}
 
 function renderStats(){
@@ -558,23 +645,26 @@ function renderStats(){
     return`<tr><td>${s==='HI'?'High':'Low'}</td><td class="r num">${g.length}</td><td class="r num">${fmt(avg(g.map(x=>x.pts)))}</td><td class="r num">${fmt(avg(go.map(x=>x.mine)))}</td><td class="r num">${go.length?pct(go.filter(x=>x.hitPar).length/go.length):'–'}</td><td class="r num">${go.length?'×'+avg(go.map(x=>x.mult)).toFixed(2):'–'}</td></tr>`};
   $('sSide').innerHTML=`<tr><th>Side</th><th class="r">Hands</th><th class="r">Avg score</th><th class="r">Avg off</th><th class="r">Par</th><th class="r">Avg bonus</th></tr>${row('HI')}${row('LO')}`;
   $('sHist').innerHTML=`<tr><th>Hand</th><th>Equation</th><th>Side</th><th class="r">Off</th><th class="r">Rank</th><th class="r">Score</th></tr>`+
-    H.slice(-20).reverse().map(x=>`<tr><td class="num">${x.mode==='daily'?'#'+x.day:'Practice'}</td><td class="num">${x.ok?esc(x.expr):'Out of time'}</td><td>${x.side==='HI'?'High':'Low'}</td><td class="r num">${x.ok?fmt(x.mine):'–'}</td><td class="r num">${x.ok?x.rank+'/'+x.sideN:'–'}</td><td class="r num">${x.pts}</td></tr>`).join('');
+    H.slice(-20).reverse().map(x=>`<tr><td class="num">${x.mode==='daily'?'#'+x.day:'Practice'}${x.hard?' · Hard':''}</td><td class="num">${x.ok?esc(x.expr):'Out of time'}</td><td>${x.side==='HI'?'High':'Low'}</td><td class="r num">${x.ok?fmt(x.mine):'–'}</td><td class="r num">${x.ok?x.rank+'/'+x.sideN:'–'}</td><td class="r num">${x.pts}</td></tr>`).join('');
 }
 
 // carry over a daily result saved by the first version into history
 try{const h=getHist();for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);const m=k&&k.match(/^twenty-or-one-(\d+)$/);
   if(m&&!h.some(x=>x.mode==='daily'&&x.day===+m[1])){const r=JSON.parse(localStorage.getItem(k));if(r&&r.v!==2)addHistory({...r,day:+m[1],mode:'daily',at:0,par:null,hitPar:false,rank:null,sideN:null,secs:null})}}}catch(e){}
 
-$('undo').onclick=()=>{S.tokens.pop();renderAll()};
-$('clear').onclick=()=>{S.tokens=[];S.sqArm=false;renderAll()};
-$('hard').onchange=renderAll;
+$('undo').onclick=undo;
+$('clear').onclick=()=>{S.items=[];S.sqArm=false;renderAll()};
+$('hide').onchange=renderAll;
+$('pNormal').onclick=()=>setMode(false);
+$('pHard').onclick=()=>setMode(true);
 $('sHi').onclick=()=>{S.side='HI';renderAll()};
 $('sLo').onclick=()=>{S.side='LO';renderAll()};
 $('submit').onclick=()=>finish(false);
 $('start').onclick=start;
 const practice=()=>newGame('practice',Math.floor(Math.random()*2**31));
-$('mDaily').onclick=()=>{if(S.mode==='daily'&&view==='stats')setView('play');else newGame('daily',daySeed(dayNum()))};
-$('mPractice').onclick=()=>{if(S.mode==='practice'&&view==='stats')setView('play');else practice()};
+// tapping the mode you're already playing doesn't throw away a hand in progress
+$('mDaily').onclick=()=>{if(S.mode==='daily'&&(view==='stats'||S.phase==='build'))setView('play');else if(!(S.mode==='daily'&&view==='play'))newGame('daily',daySeed(dayNum()))};
+$('mPractice').onclick=()=>{if(S.mode==='practice'&&(view==='stats'||S.phase==='build'))setView('play');else practice()};
 $('again').onclick=practice;
 $('mStats').onclick=()=>setView('stats');
 $('fDaily').onclick=()=>{filt='daily';renderStats()};

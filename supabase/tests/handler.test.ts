@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHandler, type PlayRow, type Store } from "../functions/_shared/handler.ts";
-import { allEquations, deal, scoreTokens, type Hand } from "../functions/_shared/game.ts";
+import { allEquations, bestPossible, deal, evalInfix, evaluate, scoreTokens, type Hand } from "../functions/_shared/game.ts";
 
 function memoryStore(): Store & { rows: PlayRow[] } {
   const rows: PlayRow[] = [];
@@ -26,7 +26,7 @@ function memoryStore(): Store & { rows: PlayRow[] } {
     },
     async listTable(day) {
       return rows.filter((r) => r.day === day && r.submitted_at && !r.timed_out)
-        .map((r) => ({ player_hash: r.player_hash, side: r.side!, dist: r.dist! }));
+        .map((r) => ({ player_hash: r.player_hash, side: r.side!, dist: r.dist!, hard: r.hard }));
     },
   };
 }
@@ -74,17 +74,17 @@ test("submit scores server-side and can't be repeated", async () => {
   assert.equal(store.rows.length, 1);
 });
 
-test("restarting doesn't reset the clock, and late answers time out", async () => {
+test("restarting doesn't reset the clock, and there's no time limit", async () => {
   const h = createHandler(memoryStore(), cfg);
   const a = await h({ action: "start", player: player(1) }, { ip: "1.1.1.1", now: T0 });
   const b = await h({ action: "start", player: player(1) }, { ip: "1.1.1.1", now: at(60) });
   assert.equal(a.body.startedAt, b.body.startedAt);
+  assert.equal(b.body.state, "started");
   const tokens = validTokens(a.body.hand as Hand);
-  const late = await h({ action: "submit", player: player(1), tokens, side: "HI" }, { ip: "1.1.1.1", now: at(120) });
+  const late = await h({ action: "submit", player: player(1), tokens, side: "HI" }, { ip: "1.1.1.1", now: at(600) });
   const res = late.body.result as Record<string, unknown>;
-  assert.equal(res.ok, false);
-  assert.equal(res.timeout, true);
-  assert.equal(res.pts, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.secs, 600);
 });
 
 test("rejects forged equations", async () => {
@@ -145,4 +145,75 @@ test("real players replace simulated ones as the table fills", async () => {
 test("the same day always deals the same hand; equations are enumerated", () => {
   assert.deepEqual(deal(42), deal(42));
   assert.ok(allEquations(deal(42)).length > 0);
+});
+
+const HAND: Hand = { nums: [{ r: 7, s: 0 }, { r: 3, s: 1 }, { r: 5, s: 2 }, { r: 2, s: 3 }], ops: ["+", "*", "/"], special: "Q" };
+// (7 + 3) × 2 ÷ 5 as tokens: numbers carry their parentheses.
+const PAREN_TOKENS = [{ k: "n", i: 0, lp: 1 }, { k: "o", i: 0 }, { k: "n", i: 1, rp: 1 }, { k: "o", i: 1 }, { k: "n", i: 3 }, { k: "o", i: 2 }, { k: "n", i: 2 }];
+
+test("evaluation follows precedence and parentheses", () => {
+  assert.equal(evaluate([7, 3, 2, 5], ["+", "*", "/"]), 7 + 3 * 2 / 5);
+  assert.equal(evaluate([7, 3, 2, 5], ["+", "*", "/"], [1, 0, 0, 0], [0, 1, 0, 0]), 4);
+  assert.equal(evaluate([8, 4, 2, 1], ["-", "-", "-"], [0, 1, 1, 0], [0, 0, 0, 2]), 8 - (4 - (2 - 1)));
+  assert.equal(evaluate([5, 3, 3, 1], ["/", "-", "+"], [0, 1, 0, 0], [0, 0, 1, 0]), null); // 5 ÷ (3 − 3)
+  assert.equal(evalInfix(["(", 1, "+", 2]), null);
+});
+
+test("parentheses count in normal mode and are refused in hard mode", () => {
+  const normal = scoreTokens(HAND, PAREN_TOKENS, false);
+  assert.ok(normal.ok);
+  if (normal.ok) { assert.equal(normal.r, 4); assert.equal(normal.expr, "(7 + 3) × 2 ÷ 5"); }
+  assert.equal(scoreTokens(HAND, PAREN_TOKENS, true).ok, false);
+  const flat = PAREN_TOKENS.map(({ lp: _l, rp: _r, ...t }) => t);
+  assert.ok(scoreTokens(HAND, flat, true).ok);
+  const bad = (f: (t: Record<string, unknown>[]) => void) => {
+    const t = structuredClone(PAREN_TOKENS) as Record<string, unknown>[];
+    f(t);
+    return scoreTokens(HAND, t, false).ok;
+  };
+  assert.equal(bad((t) => { t[2].rp = 0; }), false, "unclosed");
+  assert.equal(bad((t) => { t[0].lp = 0; }), false, "close before open");
+  assert.equal(bad((t) => { t[0].rp = 1; t[2].rp = 0; }), false, "wraps one number");
+  assert.equal(bad((t) => { t[0].lp = 2; t[2].rp = 2; }), true, "doubled is allowed");
+  assert.equal(bad((t) => { t[0].lp = 4; t[2].rp = 4; }), false, "too many");
+  assert.equal(bad((t) => { t[0].lp = 1.5; }), false, "fractional");
+  assert.equal(bad((t) => { t[0].lp = "1"; }), false, "string");
+});
+
+test("best possible with parentheses is at least as good, and its strings evaluate to their values", () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const h = deal(seed);
+    const flat = bestPossible(h, false), par = bestPossible(h, true);
+    assert.ok(par.HI.d <= flat.HI.d + 1e-9 && par.LO.d <= flat.LO.d + 1e-9);
+    for (const e of allEquations(h, true)) {
+      const items = e.str.replace(/√(\d+)/g, (_, d) => `${Math.sqrt(+d)}`).replace(/\(/g, " ( ").replace(/\)/g, " ) ")
+        .split(/\s+/).filter(Boolean).map((x) => ({ "+": "+", "−": "-", "×": "*", "÷": "/" } as Record<string, string>)[x] ?? (x === "(" || x === ")" ? x : Number(x)));
+      const v = evalInfix(items);
+      assert.ok(v !== null && Math.abs(v - e.r) < 1e-9, `${e.str} should be ${e.r}, got ${v}`);
+    }
+  }
+});
+
+test("mode is fixed at start, and normal and hard play on separate tables", async () => {
+  const store = memoryStore();
+  const h = createHandler(store, { ...cfg, padTo: 0 });
+  const n = await h({ action: "start", player: player(1), mode: "normal" }, { ip: "1.1.1.1", now: T0 });
+  assert.equal(n.body.hard, false);
+  // asking for hard later doesn't change an existing play
+  assert.equal((await h({ action: "start", player: player(1), mode: "hard" }, { ip: "1.1.1.1", now: T0 })).body.hard, false);
+  const d = await h({ action: "start", player: player(2), mode: "hard" }, { ip: "2.2.2.2", now: T0 });
+  assert.equal(d.body.hard, true);
+  assert.equal((await h({ action: "start", player: player(3) }, { ip: "3.3.3.3", now: T0 })).body.hard, true, "no mode = hard");
+  assert.equal((await h({ action: "start", player: player(4), mode: "easy" }, { ip: "4.4.4.4", now: T0 })).status, 400);
+
+  const hand = n.body.hand as Hand;
+  const tokens = validTokens(hand);
+  // find a parenthesised token list that is valid for this hand
+  const withParens = tokens.map((t, j) => (j === 0 ? { ...t, lp: 1 } : j === 2 ? { ...t, rp: 1 } : t));
+  const hardTry = await h({ action: "submit", player: player(2), tokens: withParens, side: "LO" }, { ip: "2.2.2.2", now: at(10) });
+  if (scoreTokens(hand, withParens, false).ok) assert.equal(hardTry.status, 400, "hard mode refuses parentheses");
+  await h({ action: "submit", player: player(2), tokens, side: "LO" }, { ip: "2.2.2.2", now: at(10) });
+  const res = (await h({ action: "submit", player: player(1), tokens, side: "LO" }, { ip: "1.1.1.1", now: at(10) })).body.result as Record<string, unknown>;
+  assert.equal(res.hard, false);
+  assert.equal(res.players, 1, "the hard player isn't on the normal table");
 });

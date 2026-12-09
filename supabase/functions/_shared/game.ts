@@ -2,11 +2,13 @@
 
 export type Card = { r: number; s: number };
 export type Hand = { nums: Card[]; ops: string[]; special: "J" | "Q" | null };
-export type Token = { k: "n" | "o"; i: number; sq?: boolean };
+// A number token can carry opening (lp) and closing (rp) parentheses in normal mode.
+export type Token = { k: "n" | "o"; i: number; sq?: boolean; lp?: number; rp?: number };
 export type Side = "HI" | "LO";
 
-export const TIME_LIMIT_S = 90;
-export const GRACE_S = 5;
+// Normal mode allows parentheses. Hard mode doesn't, so × and ÷ always go first.
+// There's no time limit: the time taken is recorded and shown, but it never ends a hand.
+export const MAX_PARENS = 3;
 export const EPS = 1e-9;
 export const TARGET: Record<Side, number> = { HI: 20, LO: 1 };
 
@@ -49,36 +51,70 @@ export function deal(seed: number): Hand {
   return { nums, ops: special === "Q" ? ["+", "*", "/"] : ["+", "-", "/"], special };
 }
 
-// Standard precedence, no parentheses. Returns null on division by zero.
-export function evaluate(ns: number[], os: string[]): number | null {
-  const terms = [ns[0]];
-  const signs: string[] = [];
-  for (let i = 0; i < os.length; i++) {
-    const o = os[i], x = ns[i + 1];
-    if (o === "*") terms[terms.length - 1] *= x;
-    else if (o === "/") {
-      if (x === 0) return null;
-      terms[terms.length - 1] /= x;
-    } else {
-      signs.push(o);
-      terms.push(x);
+// Evaluates an infix list of numbers, operators and "(" / ")" with standard precedence.
+// Returns null on division by zero or a malformed list.
+export function evalInfix(items: (number | string)[]): number | null {
+  let p = 0, bad = false;
+  const prim = (): number => {
+    const t = items[p++];
+    if (t === "(") {
+      const v = sum();
+      if (items[p++] !== ")") bad = true;
+      return v;
     }
-  }
-  let t = terms[0];
-  signs.forEach((s, i) => (t = s === "+" ? t + terms[i + 1] : t - terms[i + 1]));
-  return t;
+    if (typeof t === "number") return t;
+    bad = true;
+    return NaN;
+  };
+  const prod = (): number => {
+    let v = prim();
+    while (items[p] === "*" || items[p] === "/") {
+      const o = items[p++], x = prim();
+      if (o === "*") v *= x;
+      else {
+        if (Math.abs(x) < 1e-12) bad = true;
+        v /= x;
+      }
+    }
+    return v;
+  };
+  const sum = (): number => {
+    let v = prod();
+    while (items[p] === "+" || items[p] === "-") {
+      const o = items[p++], x = prod();
+      v = o === "+" ? v + x : v - x;
+    }
+    return v;
+  };
+  const v = sum();
+  if (bad || p !== items.length || !Number.isFinite(v)) return null;
+  return v;
+}
+
+// ns[i] op[i] ns[i+1] ..., with lp[i] "(" before and rp[i] ")" after number i.
+export function evaluate(ns: number[], os: string[], lp: number[] = [], rp: number[] = []): number | null {
+  const items: (number | string)[] = [];
+  ns.forEach((n, i) => {
+    for (let k = 0; k < (lp[i] ?? 0); k++) items.push("(");
+    items.push(n);
+    for (let k = 0; k < (rp[i] ?? 0); k++) items.push(")");
+    if (i < os.length) items.push(os[i]);
+  });
+  return evalInfix(items);
 }
 
 const OPS: Record<string, string> = { "+": "+", "-": "−", "*": "×", "/": "÷" };
 
 // Validates an untrusted token list against the hand. Returns the value and a display string,
 // or an error code. Every number and every operator must be used exactly once, alternating.
-export function scoreTokens(hand: Hand, tokens: unknown):
+// Parentheses are only accepted when hard is false; they must balance, and a single number
+// can't be wrapped on its own.
+export function scoreTokens(hand: Hand, tokens: unknown, hard = true):
   { ok: true; r: number; expr: string } | { ok: false; err: string } {
   if (!Array.isArray(tokens) || tokens.length !== 7) return { ok: false, err: "bad_length" };
   const usedN = new Set<number>(), usedO = new Set<number>();
-  let sqCount = 0;
-  const ns: number[] = [], os: string[] = [], parts: string[] = [];
+  let sqCount = 0, depth = 0, opened = 0;
+  const ns: number[] = [], os: string[] = [], parts: string[] = [], lps: number[] = [], rps: number[] = [];
   for (let j = 0; j < 7; j++) {
     const t = tokens[j] as Token;
     if (!t || typeof t !== "object") return { ok: false, err: "bad_token" };
@@ -93,9 +129,19 @@ export function scoreTokens(hand: Hand, tokens: unknown):
       if (sq) {
         if (hand.special !== "J" || ++sqCount > 1) return { ok: false, err: "bad_sqrt" };
       }
+      const lp = t.lp ?? 0, rp = t.rp ?? 0;
+      if (!Number.isInteger(lp) || !Number.isInteger(rp) || lp < 0 || rp < 0 || lp > MAX_PARENS || rp > MAX_PARENS)
+        return { ok: false, err: "bad_parens" };
+      if ((lp || rp) && hard) return { ok: false, err: "bad_parens" };
+      if (lp && rp) return { ok: false, err: "bad_parens" };
+      opened += lp;
+      depth += lp - rp;
+      if (depth < 0 || opened > MAX_PARENS) return { ok: false, err: "bad_parens" };
+      lps.push(lp);
+      rps.push(rp);
       const v = val(hand.nums[t.i].r);
       ns.push(sq ? Math.sqrt(v) : v);
-      parts.push((sq ? "√" : "") + v);
+      parts.push("(".repeat(lp) + (sq ? "√" : "") + v + ")".repeat(rp));
     } else {
       if (t.i < 0 || t.i > 2 || usedO.has(t.i)) return { ok: false, err: "bad_operator" };
       usedO.add(t.i);
@@ -103,7 +149,8 @@ export function scoreTokens(hand: Hand, tokens: unknown):
       parts.push(OPS[hand.ops[t.i]]);
     }
   }
-  const r = evaluate(ns, os);
+  if (depth !== 0) return { ok: false, err: "bad_parens" };
+  const r = evaluate(ns, os, lps, rps);
   if (r === null || !Number.isFinite(r)) return { ok: false, err: "div_zero" };
   return { ok: true, r, expr: parts.join(" ") };
 }
@@ -115,7 +162,37 @@ function perms<T>(a: T[]): T[][] {
   return out;
 }
 
-export function allEquations(h: Hand) {
+type Node = { v: number; s: string; p: number };
+const PREC: Record<string, number> = { "+": 1, "-": 1, "*": 2, "/": 2 };
+// Joins two sub-expressions, adding only the parentheses the result needs.
+function join(a: Node, o: string, b: Node): Node | null {
+  let v: number;
+  if (o === "+") v = a.v + b.v;
+  else if (o === "-") v = a.v - b.v;
+  else if (o === "*") v = a.v * b.v;
+  else {
+    if (Math.abs(b.v) < 1e-12) return null;
+    v = a.v / b.v;
+  }
+  const p = PREC[o];
+  const l = a.p < p ? `(${a.s})` : a.s;
+  const r = b.p < p || (b.p === p && (o === "-" || o === "/")) ? `(${b.s})` : b.s;
+  return { v, s: `${l} ${OPS[o]} ${r}`, p };
+}
+// The five ways to group four numbers with three operators.
+function groupings(n: Node[], o: string[]): (Node | null)[] {
+  const J = (a: Node | null, op: string, b: Node | null) => (a && b ? join(a, op, b) : null);
+  return [
+    J(J(J(n[0], o[0], n[1]), o[1], n[2]), o[2], n[3]),
+    J(J(n[0], o[0], J(n[1], o[1], n[2])), o[2], n[3]),
+    J(J(n[0], o[0], n[1]), o[1], J(n[2], o[2], n[3])),
+    J(n[0], o[0], J(J(n[1], o[1], n[2]), o[2], n[3])),
+    J(n[0], o[0], J(n[1], o[1], J(n[2], o[2], n[3]))),
+  ];
+}
+
+// Every equation the hand allows. With parens, every grouping is included too.
+export function allEquations(h: Hand, parens = false) {
   const vs = h.nums.map((c) => val(c.r));
   const out: { r: number; str: string }[] = [];
   const sqOpts = h.special === "J" ? [-1, 0, 1, 2, 3] : [-1];
@@ -123,23 +200,28 @@ export function allEquations(h: Hand) {
     for (const o of perms(h.ops))
       for (const si of sqOpts) {
         const nv = p.map((i) => vs[i]);
-        const r = evaluate(nv.map((v, i) => (i === si ? Math.sqrt(v) : v)), o);
-        if (r === null) continue;
-        out.push({ r, str: nv.map((v, i) => (i === si ? "√" : "") + v + (i < 3 ? " " + OPS[o[i]] + " " : "")).join("") });
+        if (!parens) {
+          const r = evaluate(nv.map((v, i) => (i === si ? Math.sqrt(v) : v)), o);
+          if (r === null) continue;
+          out.push({ r, str: nv.map((v, i) => (i === si ? "√" : "") + v + (i < 3 ? " " + OPS[o[i]] + " " : "")).join("") });
+          continue;
+        }
+        const leaves = nv.map((v, i) => ({ v: i === si ? Math.sqrt(v) : v, s: (i === si ? "√" : "") + v, p: 3 }));
+        for (const g of groupings(leaves, o)) if (g && Number.isFinite(g.v)) out.push({ r: g.v, str: g.s });
       }
   return out;
 }
 
-export function bestPossible(h: Hand) {
-  const eqs = allEquations(h);
+export function bestPossible(h: Hand, parens = false) {
+  const eqs = allEquations(h, parens);
   const best = (t: number) => eqs.reduce((a, e) => (Math.abs(e.r - t) < Math.abs(a.r - t) - EPS ? e : a));
   const hi = best(20), lo = best(1);
   return { HI: { str: hi.str, r: hi.r, d: Math.abs(hi.r - 20) }, LO: { str: lo.str, r: lo.r, d: Math.abs(lo.r - 1) } };
 }
 
 // Simulated players used only to pad the table early in the day.
-export function bots(h: Hand, seed: number, n: number): { side: Side; d: number }[] {
-  const eqs = allEquations(h);
+export function bots(h: Hand, seed: number, n: number, parens = false): { side: Side; d: number }[] {
+  const eqs = allEquations(h, parens);
   const R = rng(seed ^ 0x5bd1e995);
   const out: { side: Side; d: number }[] = [];
   for (let i = 0; i < n; i++) {
