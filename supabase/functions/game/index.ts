@@ -83,7 +83,7 @@ const handle = createHandler(store, {
 });
 
 const allowed = (Deno.env.get("ALLOWED_ORIGINS") ??
-  "https://twentyorone-game.github.io,https://ngrischkan.github.io").split(",").map((s) => s.trim()).filter(Boolean);
+  "https://twentyorone-game.github.io").split(",").map((s) => s.trim()).filter(Boolean);
 
 function cors(origin: string | null): Record<string, string> {
   const ok = origin && allowed.includes(origin);
