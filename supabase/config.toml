@@ -1,0 +1,6 @@
+project_id = "twenty-or-one"
+
+[functions.game]
+# The function does its own validation and only ever uses an anonymous player token,
+# so it doesn't require a Supabase auth JWT.
+verify_jwt = false

@@ -1,0 +1,99 @@
+// Supabase Edge Function: the only way the game reads or writes the database.
+// Deploy with:  supabase functions deploy game --no-verify-jwt
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { createHandler, type PlayRow, type Store } from "../_shared/handler.ts";
+
+const env = (k: string) => {
+  const v = Deno.env.get(k);
+  if (!v) throw new Error(`Missing env ${k}`);
+  return v;
+};
+
+const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+  auth: { persistSession: false },
+});
+
+const store: Store = {
+  async getPlay(day, player_hash) {
+    const { data, error } = await db.from("plays").select("*").eq("day", day).eq("player_hash", player_hash).maybeSingle();
+    if (error) throw error;
+    return data as PlayRow | null;
+  },
+  async insertStart(row) {
+    const { error } = await db.from("plays").upsert(row, { onConflict: "day,player_hash", ignoreDuplicates: true });
+    if (error) throw error;
+    return (await store.getPlay(row.day, row.player_hash))!;
+  },
+  async countStartsByIp(day, ip_hash) {
+    const { count, error } = await db.from("plays").select("id", { count: "exact", head: true }).eq("day", day).eq("ip_hash", ip_hash);
+    if (error) throw error;
+    return count ?? 0;
+  },
+  async finishPlay(id, fields) {
+    const { data, error } = await db.from("plays").update(fields).eq("id", id).is("submitted_at", null).select("id");
+    if (error) throw error;
+    return (data?.length ?? 0) > 0;
+  },
+  async listTable(day) {
+    const out: { player_hash: string; side: "HI" | "LO"; dist: number }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from("plays").select("player_hash,side,dist")
+        .eq("day", day).eq("timed_out", false).not("submitted_at", "is", null)
+        .order("id").range(from, from + 999);
+      if (error) throw error;
+      out.push(...(data as typeof out));
+      if (!data || data.length < 1000) break;
+    }
+    return out;
+  },
+};
+
+const handle = createHandler(store, {
+  gameSecret: env("GAME_SECRET"),
+  pepper: env("HASH_PEPPER"),
+  maxStartsPerIp: Number(Deno.env.get("MAX_STARTS_PER_IP") ?? "200"),
+  padTo: Number(Deno.env.get("PAD_TABLE_TO") ?? "50"),
+});
+
+const allowed = (Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+function cors(origin: string | null): Record<string, string> {
+  const ok = origin && allowed.includes(origin);
+  return {
+    "Access-Control-Allow-Origin": ok ? origin! : allowed[0] ?? "null",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+}
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("origin");
+  const headers = { ...cors(origin), "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers });
+
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+  if (allowed.length && (!origin || !allowed.includes(origin))) return json(403, { error: "origin_not_allowed" });
+
+  const len = Number(req.headers.get("content-length") ?? "0");
+  if (len > 4096) return json(413, { error: "too_large" });
+  let body: unknown;
+  try {
+    const text = await req.text();
+    if (text.length > 4096) return json(413, { error: "too_large" });
+    body = JSON.parse(text);
+  } catch {
+    return json(400, { error: "bad_json" });
+  }
+
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  try {
+    const out = await handle(body, { ip, now: new Date() });
+    return json(out.status, out.body);
+  } catch (e) {
+    console.error(e);
+    return json(500, { error: "server_error" });
+  }
+});
