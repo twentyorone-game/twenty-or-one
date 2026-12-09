@@ -9,7 +9,23 @@ const env = (k: string) => {
   return v;
 };
 
-const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+// Newer Supabase projects expose secret keys under different names; take whichever exists.
+function serverKey(): string {
+  const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY");
+  if (direct) return direct;
+  const many = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (many) {
+    try {
+      const parsed = JSON.parse(many);
+      const first = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
+      if (typeof first === "string") return first;
+    } catch { /* fall through */ }
+  }
+  throw new Error("Missing server key");
+}
+const SERVER_KEY = serverKey();
+
+const db = createClient(env("SUPABASE_URL"), SERVER_KEY, {
   auth: { persistSession: false },
 });
 
@@ -53,7 +69,7 @@ const store: Store = {
 async function derive(label: string): Promise<string> {
   const set = Deno.env.get(label);
   if (set) return set;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env("SUPABASE_SERVICE_ROLE_KEY")),
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVER_KEY),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`twenty-or-one:${label}`)));
   return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");

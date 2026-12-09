@@ -21,3 +21,5 @@ create index plays_day_finished on public.plays (day, id) where submitted_at is 
 -- the service role used by the edge function bypasses RLS.
 alter table public.plays enable row level security;
 revoke all on table public.plays from anon, authenticated;
+-- The edge function's service role needs explicit grants when new tables aren't exposed automatically.
+grant select, insert, update on table public.plays to service_role;
