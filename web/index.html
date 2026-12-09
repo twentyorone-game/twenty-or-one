@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Twenty or One</title>
 <meta name="claude:search" content="A daily math card game prototype: everyone gets the same four number cards and three operators, builds one equation using every card, and calls High (closest to 20) or Low (closest to 1). Scores reward accuracy and picking the less crowded side against a simulated crowd, with per-hand stats, streaks and history. Styled like a bold Swiss timetable with heavy numerals and red and blue accents, like Wordle or Krillion daily games.">
+<meta name="description" content="One hand a day, the same for everyone. Use every card once, then call High (20) or Low (1). Most people call Low.">
+<meta property="og:title" content="Twenty or One">
+<meta property="og:description" content="One hand a day. Use every card. Call High (20) or Low (1).">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://twentyorone-game.github.io/twenty-or-one/">
+<meta property="og:image" content="https://twentyorone-game.github.io/twenty-or-one/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
 <style>
@@ -44,8 +52,34 @@ h1 span{color:var(--hi);font-size:.55em;margin-left:8px}
     <button class="pill" id="mDaily" aria-pressed="true">Daily</button>
     <button class="pill" id="mPractice" aria-pressed="false">Practice</button>
     <button class="pill" id="mStats" aria-pressed="false">Stats</button>
+    <button class="pill" id="mHelp" aria-label="How to play">?</button>
   </nav>
 </header>
+
+<style>
+dialog#help{border:2px solid var(--ink);border-radius:8px;background:var(--felt);color:var(--ink);padding:0;max-width:min(520px,calc(100vw - 32px));box-shadow:6px 6px 0 var(--ink)}
+dialog#help::backdrop{background:rgba(0,0,0,.45)}
+.hbody{padding:22px 22px 18px}
+.hbody h2{margin:0 0 12px}
+.hbody ol{margin:0;padding-left:22px;display:grid;gap:8px}
+.ex{margin:14px 0 4px;background:var(--rail);border-radius:6px;padding:12px 14px;font-size:15px}
+.ex b{font-weight:800;font-stretch:112%}
+.hbody .small{font-size:14px;color:var(--dim);margin:10px 0 0}
+.hbody .start{margin:18px 0 0;width:100%}
+</style>
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="hbody">
+    <h2 id="helpTitle">How to play</h2>
+    <ol>
+      <li>Everyone gets the same four cards each day.</li>
+      <li>Use <b>every number and every operator once</b>. × and ÷ go first. No parentheses.</li>
+      <li>Call <b>High</b> (closest to 20) or <b>Low</b> (closest to 1). Most people call Low, so a good High answer is worth more.</li>
+    </ol>
+    <div class="ex">Cards <b>7 3 5 2</b> with <b>+ × ÷</b><br><b>3 + 5 ÷ 2 × 7 = 20.5</b>, call High, 0.5 off.</div>
+    <p class="small">You get 90 seconds once you press Start. A Q swaps − for ×. A J adds √ for one number.</p>
+    <button class="start" id="helpGo">Got it</button>
+  </div>
+</dialog>
 
 <main id="play">
 <p class="sub">Every card, once each. Closest to 20 or to 1.</p>
@@ -158,6 +192,11 @@ h2{font:800 26px/1.1 Archivo,system-ui,sans-serif;font-stretch:112%;margin:28px 
 .par{display:grid;gap:6px;font-size:15px}
 .par code{font:500 15px Archivo,sans-serif;background:var(--rail);padding:2px 8px;border-radius:6px;white-space:nowrap}
 .share{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.tierline{margin:12px 0 0;font-size:17px}
+.tierline b{font-weight:800;font-stretch:112%;padding:2px 8px;border-radius:4px;color:#fff}
+.tierline b.hi{background:var(--hi)}.tierline b.lo{background:var(--lo)}
+.share.top{margin-top:14px}
+.sharebtn{width:100%;max-width:360px}
 pre.st{display:none;background:var(--rail);border-radius:10px;padding:12px;font:14px/1.45 Archivo,sans-serif;white-space:pre-wrap;margin:10px 0 0}
 @media(max-width:600px){.sides{grid-template-columns:minmax(0,1fr)}.score{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -166,6 +205,11 @@ pre.st{display:none;background:var(--rail);border-radius:10px;padding:12px;font:
     <div class="pts" id="rPts"></div>
     <div class="eq" id="rEq"></div>
   </div>
+  <p class="tierline" id="rTier"></p>
+  <div class="share top">
+    <button class="submit sharebtn" id="share">Share result</button>
+  </div>
+  <p class="sline" id="rNext"></p>
   <div class="grid" id="rGrid"></div>
   <h2>How the table called it</h2>
   <div class="split" id="rSplit"></div>
@@ -174,7 +218,6 @@ pre.st{display:none;background:var(--rail);border-radius:10px;padding:12px;font:
   <h2>Best possible</h2>
   <div class="par" id="rPar"></div>
   <div class="share">
-    <button class="ghost" id="copy">Copy result</button>
     <button class="ghost" id="again">Practice hand</button>
   </div>
   <pre class="st" id="rText"></pre>
@@ -222,7 +265,7 @@ details p{margin:8px 0}
   <summary>Scoring and rules</summary>
   <p>Score = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and halves at 0.5 past it. The crowd bonus is 0.5 ÷ the share of the table on your side, from 0.4 to 5, so an even split gives ×1. A best-possible answer on an even table scores about 100.</p>
   <p>A Q swaps your − for ×. A J adds √, which can go on one number. × and ÷ come before + and −. No parentheses.</p>
-  <p>The crowd is 1,200 simulated players. History is kept in this browser only.</p>
+  <p>Your table is everyone who played today's hand. Early in the day it's filled out with simulated players, and the results say how many are real. Your history and streak are kept in this browser.</p>
 </details>
 
 </div>
@@ -433,6 +476,26 @@ function finish(timeout){
   renderAll();showResults(res);
 }
 const LABELS=['exact','≤ 0.25','≤ 0.5','≤ 1','≤ 2','≤ 5','> 5'];
+const SITE=/^https?:/.test(location.protocol)&&!/claude|localhost|127\.0/.test(location.host)?location.origin+location.pathname:'https://twentyorone-game.github.io/twenty-or-one/';
+function tierOf(R){
+  if(!R.ok)return{name:'Out of time',line:'',blocks:0};
+  const extra=R.par==null?R.mine:Math.max(0,R.mine-R.par);
+  const T=[[1e-9,'Perfect',5,'Matched the best possible answer.'],[.25,'Sharp',4,`Within ${fmt(extra)} of the best possible.`],[1,'Close',3,`${fmt(extra)} off the best possible.`],[3,'Rough',2,`${fmt(extra)} off the best possible.`],[1/0,'Wild',1,`${fmt(extra)} off the best possible.`]];
+  const [,name,blocks,line]=T.find(x=>extra<=x[0]+EPS);
+  return{name,blocks,line};
+}
+function streakInfo(){
+  const days=new Set(getHist().filter(x=>x.mode==='daily').map(x=>x.day));
+  let streak=0,d=S.day||dayNum();if(!days.has(d))d--;while(days.has(d)){streak++;d--}
+  return{streak,played:days.size};
+}
+function untilNext(){
+  // the daily hand flips at midnight US Eastern
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  const left=86400-(+p.hour*3600+ +p.minute*60+ +p.second);
+  const h=Math.floor(left/3600),m=Math.floor(left%3600/60);
+  return h?`${h}h ${m}m`:`${m}m`;
+}
 function showResults(R){
   $('results').style.display='block';$('rail').style.display=R.ok?'':'none';
   const sideName=R.side==='HI'?'High':'Low';
@@ -454,9 +517,18 @@ function showResults(R){
   $('rSides').innerHTML=box('HI',R.hi)+box('LO',R.lo);
   $('rWho').textContent=R.players!=null?`${R.players} ${R.players===1?'player':'players'} today${R.simulated?`, plus ${R.simulated} simulated to fill the table`:''}. Updates as more people play.`:'Simulated table of 1,200 players.';
   $('rPar').innerHTML=`<div>High <code>${esc(R.bh.str)} = ${fmt(R.bh.r)}</code> ${fmt(Math.abs(R.bh.r-20))} off</div><div>Low <code>${esc(R.bl.str)} = ${fmt(R.bl.r)}</code> ${fmt(Math.abs(R.bl.r-1))} off</div>`;
-  const head=R.mode==='daily'?`Twenty or One #${R.day}`:'Twenty or One, practice';
-  const txt=R.ok?`${head}\n${sideName} ${fmt(R.mine)} off${R.hitPar?' (par)':''}, rank ${R.rank}/${R.sideN}\n${hp}% High / ${100-hp}% Low, ×${R.mult.toFixed(2)}\nscore ${R.pts}`:`${head}\nOut of time, score 0`;
-  $('rText').textContent=txt;$('copy').dataset.t=txt;$('copy').textContent='Copy result';
+  // tier, streak, countdown and a spoiler-free share text
+  const t=tierOf(R);
+  const st=streakInfo();
+  $('rTier').innerHTML=R.ok?`<b class="${R.side==='HI'?'hi':'lo'}">${t.name}</b> &nbsp;${esc(t.line)}`:'';
+  $('rNext').textContent=(R.mode==='daily'?`Next hand in ${untilNext()}. `:'')+(st.streak?`Streak ${st.streak}. `:'')+`${st.played} daily ${st.played===1?'hand':'hands'} played.`;
+  const sq=R.side==='HI'?'🟥':'🟦',filled=R.ok?t.blocks:0;
+  const bar=sq.repeat(filled)+'⬜'.repeat(5-filled);
+  const head=R.mode==='daily'?`Twenty or One #${R.day}`:'Twenty or One (practice)';
+  const txt=R.ok
+    ?`${head}\n${sideName} ${bar} ${t.name}\n${R.pts} pts · ${hp>=50?hp:100-hp}% went ${hp>=50?'High':'Low'}${st.streak>1&&R.mode==='daily'?` · 🔥${st.streak}`:''}\n${SITE}`
+    :`${head}\nOut of time ⏱️\n${SITE}`;
+  $('rText').textContent=txt;$('share').dataset.t=txt;$('share').textContent='Share result';
   $('results').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
@@ -508,7 +580,17 @@ $('mStats').onclick=()=>setView('stats');
 $('fDaily').onclick=()=>{filt='daily';renderStats()};
 $('fAll').onclick=()=>{filt='all';renderStats()};
 $('reset').onclick=()=>{if($('reset').dataset.c){try{localStorage.removeItem(HKEY)}catch(e){}$('reset').dataset.c='';$('reset').textContent='Clear history';renderStats()}else{$('reset').dataset.c='1';$('reset').textContent='Tap again to clear'}};
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('copy').dataset.t);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy blocked, text below';$('rText').style.display='block'}};
+$('share').onclick=async()=>{
+  const t=$('share').dataset.t;
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({text:t});return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(t);$('share').textContent='Copied to clipboard'}catch(e){$('share').textContent='Copy the text below';$('rText').style.display='block'}
+};
+const help=$('help');
+const openHelp=()=>{try{help.showModal()}catch(e){help.setAttribute('open','')}};
+$('mHelp').onclick=openHelp;
+$('helpGo').onclick=()=>{help.close?help.close():help.removeAttribute('open');try{localStorage.setItem('twenty-or-one-seen','1')}catch(e){}};
+help.addEventListener('close',()=>{try{localStorage.setItem('twenty-or-one-seen','1')}catch(e){}});
+try{if(!localStorage.getItem('twenty-or-one-seen'))setTimeout(openHelp,300)}catch(e){}
 newGame('daily',daySeed(dayNum()));
 }
 </script>
