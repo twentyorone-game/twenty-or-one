@@ -1,8 +1,8 @@
 // Request handling for the daily game. Storage is passed in, so this file has no Supabase or
 // Deno dependencies and can be tested with an in-memory store.
 import {
-  bestPossible, bots, dayNumber, deal, GRACE_S, type Hand, scoreTokens, type Side, sideSummary, standing,
-  TARGET, timeLimit,
+  bestPossible, bots, dayNumber, deal, type Hand, scoreTokens, type Side, sideSummary, standing,
+  TARGET,
 } from "./game.ts";
 
 export type PlayRow = {
@@ -79,16 +79,6 @@ export function createHandler(store: Store, cfg: Config) {
     return { ...base, ok: true, timeout: false, ...s, hitPar: row.dist <= base.par[row.side].d + 1e-9, table: summary };
   }
 
-  async function expireIfLate(row: PlayRow, now: Date): Promise<PlayRow> {
-    const late = now.getTime() - Date.parse(row.started_at) > (timeLimit(isHard(row)) + GRACE_S) * 1000;
-    if (!row.submitted_at && late) {
-      const fields = { submitted_at: now.toISOString(), timed_out: true };
-      if (await store.finishPlay(row.id, fields)) return { ...row, ...fields };
-      return (await store.getPlay(row.day, row.player_hash))!;
-    }
-    return row;
-  }
-
   return async function handle(body: unknown, ctx: Ctx): Promise<Out> {
     if (!body || typeof body !== "object") return err(400, "bad_request");
     const { action, player, tokens, side, mode } = body as Record<string, unknown>;
@@ -99,14 +89,13 @@ export function createHandler(store: Store, cfg: Config) {
     const hand = await handFor(day);
     const publicHand = { nums: hand.nums, ops: hand.ops, special: hand.special };
     const started = (r: PlayRow) => ({ status: 200, body: { day, state: "started", hand: publicHand, hard: isHard(r),
-      startedAt: r.started_at, deadline: new Date(Date.parse(r.started_at) + timeLimit(isHard(r)) * 1000).toISOString(),
-      serverNow: ctx.now.toISOString() } });
+      startedAt: r.started_at, serverNow: ctx.now.toISOString() } });
 
     if (action === "status") {
       // Tells the client whether today's hand was already played, without revealing it.
       const row = await store.getPlay(day, playerHash);
       if (!row) return { status: 200, body: { day, state: "new" } };
-      const r = await expireIfLate(row, ctx.now);
+      const r = row;
       if (r.submitted_at) return { status: 200, body: { day, state: "done", result: await resultFor(r, hand), hand: publicHand } };
       return started(r);
     }
@@ -121,7 +110,6 @@ export function createHandler(store: Store, cfg: Config) {
         if ((await store.countStartsByIp(day, ipHash)) >= cfg.maxStartsPerIp) return err(429, "too_many_players_on_network");
         row = await store.insertStart({ day, player_hash: playerHash, ip_hash: ipHash, started_at: ctx.now.toISOString(), hard });
       }
-      row = await expireIfLate(row, ctx.now);
       if (row.submitted_at) return { status: 200, body: { day, state: "done", result: await resultFor(row, hand), hand: publicHand } };
       // The clock and the mode are the server's: restarting or reloading does not reset them.
       return started(row);
@@ -130,7 +118,6 @@ export function createHandler(store: Store, cfg: Config) {
     if (action === "submit") {
       let row = await store.getPlay(day, playerHash);
       if (!row) return err(409, "not_started");
-      row = await expireIfLate(row, ctx.now);
       if (row.submitted_at) return { status: 200, body: { day, state: "done", result: await resultFor(row, hand) } };
       if (side !== "HI" && side !== "LO") return err(400, "bad_side");
       const scored = scoreTokens(hand, tokens, isHard(row));

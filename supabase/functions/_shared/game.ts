@@ -7,10 +7,8 @@ export type Token = { k: "n" | "o"; i: number; sq?: boolean; lp?: number; rp?: n
 export type Side = "HI" | "LO";
 
 // Normal mode allows parentheses. Hard mode doesn't, so × and ÷ always go first.
-export const TIME_LIMIT_S = { normal: 90, hard: 90 };
-export const timeLimit = (hard: boolean) => (hard ? TIME_LIMIT_S.hard : TIME_LIMIT_S.normal);
+// There's no time limit: the time taken is recorded and shown, but it never ends a hand.
 export const MAX_PARENS = 3;
-export const GRACE_S = 5;
 export const EPS = 1e-9;
 export const TARGET: Record<Side, number> = { HI: 20, LO: 1 };
 

@@ -76,7 +76,7 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
       <li>Call <b>High</b> (closest to 20) or <b>Low</b> (closest to 1). Most people call Low, so a good High answer is worth more.</li>
     </ol>
     <div class="ex">Cards <b>7 3 5 2</b> with <b>+ × ÷</b><br><b>(3 + 7) × 2 ÷ 5 = 4</b>, or <b>3 + 5 ÷ 2 × 7 = 20.5</b>, call High, 0.5 off.</div>
-    <p class="small"><b>Hard mode</b> takes the parentheses away. A Q swaps − for ×. A J adds √ for one number. The clock starts when you press Start.</p>
+    <p class="small"><b>Hard mode</b> takes the parentheses away. A Q swaps − for ×. A J adds √ for one number. There’s no time limit, but your time is shown at the end.</p>
     <button class="start" id="helpGo">Got it</button>
   </div>
 </dialog>
@@ -143,7 +143,7 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
   <div class="tools">
     <button class="ghost" id="undo">Undo</button>
     <button class="ghost" id="clear">Clear</button>
-    <span class="timer num" id="timer">1:30</span>
+    <span class="timer num" id="timer" aria-label="time taken">0:00</span>
     <label class="chk"><input type="checkbox" id="hide"> Hide value</label>
   </div>
 </section>
@@ -290,8 +290,6 @@ const $=id=>document.getElementById(id);
 const SUITS=['♣','♦','♥','♠'], NAME={1:'A',11:'J',12:'Q',13:'K'};
 const OPS={'+':'+','-':'−','*':'×','/':'÷'};
 const EPS=1e-9, CROWD=1200, MAXP=3;
-const TIMES={normal:90,hard:90};
-const timeFor=hard=>hard?TIMES.hard:TIMES.normal;
 const MKEY='twenty-or-one-hard';
 const prefHard=()=>{try{return localStorage.getItem(MKEY)==='1'}catch(e){return false}};
 const EPOCH=new Date(2026,11,1);
@@ -380,7 +378,7 @@ function newGame(mode,seed){
   clearInterval(S.tick);
   const h=deal(seed);
   const hard=prefHard();
-  S={mode,seed,h,hard,items:[],sqArm:false,side:null,phase:'intro',left:timeFor(hard),tick:null,day:mode==='daily'?dayNum():null};
+  S={mode,seed,h,hard,items:[],sqArm:false,side:null,phase:'intro',el:0,tick:null,day:mode==='daily'?dayNum():null};
   setView('play');
   $('dayTag').textContent=mode==='daily'?'#'+S.day:'';
   $('results').style.display='none';$('rail').style.display='';
@@ -393,10 +391,10 @@ function newGame(mode,seed){
   renderAll();
 }
 function applyStarted(b){
-  S.h=b.hand;S.hard=b.hard!==false;S.phase='build';S.offset=Date.parse(b.serverNow)-Date.now();S.deadline=Date.parse(b.deadline);
+  S.h=b.hand;S.hard=b.hard!==false;S.phase='build';S.offset=Date.parse(b.serverNow)-Date.now();S.t0=Date.parse(b.startedAt)-S.offset;
   renderAll();
-  // the timer only redraws the clock; redrawing the cards here used to swallow taps
-  const tick=()=>{S.left=Math.max(0,Math.ceil((S.deadline-(Date.now()+S.offset))/1000));if(S.left<=0)finish(true);else renderTimer()};
+  // no time limit; the clock just shows time taken. It only redraws itself, never the cards.
+  const tick=()=>{S.el=Math.max(0,Math.floor((Date.now()-S.t0)/1000));renderTimer()};
   clearInterval(S.tick);S.tick=setInterval(tick,250);tick();
 }
 const bIdx=d=>[0,.25,.5,1,2,5,1/0].findIndex(b=>d<=b+EPS);
@@ -465,7 +463,7 @@ function buildCards(){
   if($('lpar')){$('lpar').onclick=()=>{if(canOpen()){S.items.push({k:'('});renderAll()}};$('rpar').onclick=()=>{if(canClose()){S.items.push({k:')'});renderAll()}}}
 }
 function renderTimer(){
-  $('timer').textContent=`${Math.floor(S.left/60)}:${String(S.left%60).padStart(2,'0')}`;$('timer').classList.toggle('low',S.left<=15&&S.phase!=='done');
+  $('timer').textContent=`${Math.floor(S.el/60)}:${String(S.el%60).padStart(2,'0')}`;
 }
 function renderAll(){
   const intro=S.phase==='intro',done=S.phase==='done',off=intro||done;
@@ -483,7 +481,7 @@ function renderAll(){
     sl+=`<div class="slot${j%2?' o':''}${t?' f':''}${/[()]/.test(txt)?' p':''}${j===z.toks.length&&!off?' next':''}">${txt}</div>`}
   $('slots').innerHTML=sl;
   const c=current(),hide=$('hide').checked;
-  if(intro){$('val').innerHTML='&nbsp;';$('dist').textContent=S.online&&$('start').disabled?$('dist').textContent:`${timeFor(S.hard)} seconds once you start. `+(S.hard?'No parentheses.':'Parentheses allowed.')}
+  if(intro){$('val').innerHTML='&nbsp;';$('dist').textContent=S.online&&$('start').disabled?$('dist').textContent:(S.hard?'No parentheses. ':'Parentheses allowed. ')+'No time limit.'}
   else if(!c){$('val').innerHTML='&nbsp;';$('dist').textContent=z.pend?'Pick a number.':S.hard?'Pick a number.':'Pick a number, or ( to group.'}
   else if(hide&&!done){$('val').textContent='?';$('dist').textContent=c.complete?'Done. Call a side.':''}
   else if(c.r===null){$('val').textContent='÷ 0';$('dist').textContent='Can’t divide by zero.'}
@@ -498,7 +496,7 @@ function renderAll(){
   $('modePick').style.display=intro?'':'none';
   $('pNormal').setAttribute('aria-pressed',!S.hard);$('pHard').setAttribute('aria-pressed',S.hard);
   $('undo').disabled=off||!(S.items.length||S.sqArm);$('clear').disabled=off||!(S.items.length||S.sqArm);
-  if(intro)S.left=timeFor(S.hard);
+  if(intro)S.el=0;
   renderTimer();
 }
 function pick(k,i){
@@ -521,8 +519,8 @@ function setMode(hard){
 }
 function start(){
   if(S.online){$('start').disabled=true;api('start',{mode:S.hard?'hard':'normal'}).then(b=>{$('start').disabled=false;S.day=b.day;if(b.state==='done')applyDone(b,false);else applyStarted(b)}).catch(e=>{$('start').disabled=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t start. Try again.'});return}
-  S.phase='build';S.left=timeFor(S.hard);S.t0=Date.now();S.deadline=S.t0+S.left*1000;renderAll();
-  S.tick=setInterval(()=>{S.left=Math.max(0,Math.ceil((S.deadline-Date.now())/1000));if(S.left<=0)finish(true);else renderTimer()},250)}
+  S.phase='build';S.el=0;S.t0=Date.now();renderAll();
+  S.tick=setInterval(()=>{S.el=Math.floor((Date.now()-S.t0)/1000);renderTimer()},250)}
 
 function finish(timeout){
   clearInterval(S.tick);
@@ -533,7 +531,7 @@ function finish(timeout){
       const toks=shape().toks.map(t=>t.k==='n'?{k:'n',i:t.i,sq:!!t.sq,...(t.lp?{lp:t.lp}:{}),...(t.rp?{rp:t.rp}:{})}:{k:'o',i:t.i});
       api('submit',{tokens:toks,side:S.side})
         .then(b=>{S.sending=false;applyDone(b,true)})
-        .catch(e=>{S.sending=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t submit: '+e.message;if(!timeout)applyStarted({hand:S.h,hard:S.hard,serverNow:new Date(Date.now()+S.offset).toISOString(),deadline:new Date(S.deadline).toISOString()});else renderAll()});
+        .catch(e=>{S.sending=false;$('dist').textContent=ERRORS[e.message]||'Couldn’t submit: '+e.message;if(!timeout)applyStarted({hand:S.h,hard:S.hard,serverNow:new Date(Date.now()+S.offset).toISOString(),startedAt:new Date(S.t0+S.offset).toISOString()});else renderAll()});
     }else{S.phase='done';renderAll();$('dist').textContent='Out of time.';
       setTimeout(()=>api('status').then(b=>{if(b.state==='done')applyDone(b,true)}).catch(()=>{}),6500)}
     return;
@@ -556,7 +554,7 @@ function finish(timeout){
     return{n:g.length+(s===side?1:0),exact:g.filter(d=>d<EPS).length,med:median(g),counts}};
   const res={v:2,ok,timeout:!!timeout&&!ok,side,mine:ok?mine:null,r:ok?c.r:null,expr:ok?shape().toks.map(tokStr).join(' '):'',
     pctBeat,rank:better+1,sideN:same.length+1,share,mult,pts,par,hitPar:ok&&mine<=par+EPS,
-    secs:Math.min(timeFor(S.hard),Math.round((Date.now()-(S.t0||Date.now()))/1000)),hard:S.hard,
+    secs:Math.round((Date.now()-(S.t0||Date.now()))/1000),hard:S.hard,
     hi:sideStats('HI'),lo:sideStats('LO'),myB:ok?bi(mine):-1,
     bh:{str:bh.str,r:bh.r},bl:{str:bl.str,r:bl.r},day:S.day,mode:S.mode,special:S.h.special,at:Date.now()};
   S.phase='done';

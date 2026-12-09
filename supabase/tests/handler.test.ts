@@ -74,17 +74,17 @@ test("submit scores server-side and can't be repeated", async () => {
   assert.equal(store.rows.length, 1);
 });
 
-test("restarting doesn't reset the clock, and late answers time out", async () => {
+test("restarting doesn't reset the clock, and there's no time limit", async () => {
   const h = createHandler(memoryStore(), cfg);
   const a = await h({ action: "start", player: player(1) }, { ip: "1.1.1.1", now: T0 });
   const b = await h({ action: "start", player: player(1) }, { ip: "1.1.1.1", now: at(60) });
   assert.equal(a.body.startedAt, b.body.startedAt);
+  assert.equal(b.body.state, "started");
   const tokens = validTokens(a.body.hand as Hand);
-  const late = await h({ action: "submit", player: player(1), tokens, side: "HI" }, { ip: "1.1.1.1", now: at(120) });
+  const late = await h({ action: "submit", player: player(1), tokens, side: "HI" }, { ip: "1.1.1.1", now: at(600) });
   const res = late.body.result as Record<string, unknown>;
-  assert.equal(res.ok, false);
-  assert.equal(res.timeout, true);
-  assert.equal(res.pts, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.secs, 600);
 });
 
 test("rejects forged equations", async () => {
