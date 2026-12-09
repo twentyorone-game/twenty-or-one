@@ -51,9 +51,9 @@ const store: Store = {
     return (data?.length ?? 0) > 0;
   },
   async listTable(day) {
-    const out: { player_hash: string; side: "HI" | "LO"; dist: number }[] = [];
+    const out: { player_hash: string; side: "HI" | "LO"; dist: number; hard: boolean }[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from("plays").select("player_hash,side,dist")
+      const { data, error } = await db.from("plays").select("player_hash,side,dist,hard")
         .eq("day", day).eq("timed_out", false).not("submitted_at", "is", null)
         .order("id").range(from, from + 999);
       if (error) throw error;
