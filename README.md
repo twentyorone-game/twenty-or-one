@@ -18,7 +18,8 @@ It's a solo, once-a-day take on the Equation Hi-Lo game from a Netflix competiti
 
 - Every card is used exactly once, so every equation is `n ○ n ○ n ○ n` with each of your three operators in one slot.
 - Normal hands have `+ − ÷`. A **Q** swaps `−` for `×`. A **J** adds `√`, which can go on one number.
-- `×` and `÷` come before `+` and `−`. No parentheses.
+- `×` and `÷` come before `+` and `−`.
+- **Normal mode** lets you add parentheses. **Hard mode** doesn't. You pick before pressing Start, and the two modes are scored on separate tables with their own best-possible answers.
 - You get 90 seconds from when you press Start.
 - **Score** = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and drops as $1 / (1 + 2 \cdot \text{extra distance})$. The crowd bonus is 0.5 ÷ the share of the table on your side, clamped to 0.4–5. A best-possible answer on an evenly split table scores about 100.
 
@@ -27,7 +28,7 @@ It's a solo, once-a-day take on the Equation Hi-Lo game from a Netflix competiti
 - **The hand is secret until you start.** Each day's hand comes from an HMAC of a server-side secret, so it can't be worked out from the public code.
 - **The clock runs on the server.** Your 90 seconds start when the server deals to you. Reloading doesn't reset it, and answers after the deadline (plus 5 s grace) count as a timeout.
 - **One answer per player per day**, enforced by a unique key in the database and a conditional update.
-- **Answers are scored on the server.** The client only sends which cards it used, in what order. The server checks every card and operator is used exactly once and computes the value itself.
+- **Answers are scored on the server.** The client only sends which cards it used, in what order, and where the parentheses go. The server checks every card and operator is used exactly once, that parentheses balance and are only used in normal mode (the mode is fixed when the hand starts), and computes the value itself.
 - **The database is locked.** Row-level security is on with no policies, so the public can't read or write the table directly. Only the edge function (service role) can.
 - **No accounts, minimal data.** Players are a random ID stored in the browser. The server only stores salted hashes of that ID and of the IP address.
 - **Abuse limits.** There's a cap on new players per network per day, a 4 KB request limit, and requests are only accepted from the site's own origin.
@@ -43,6 +44,7 @@ There are limits to this. Someone can still create many player IDs from differen
    supabase link --project-ref YOUR_PROJECT_REF
    supabase db push
    ```
+   Without the CLI, paste each file in `supabase/migrations/` into the dashboard's SQL editor, oldest first.
 3. (Optional) Set secrets. With none set, the function derives its game secret and hash pepper from the project's service role key and allows requests from the GitHub Pages site.
    ```bash
    supabase secrets set ALLOWED_ORIGINS=https://YOUR_SITE GAME_SECRET=$(openssl rand -hex 32) HASH_PEPPER=$(openssl rand -hex 32)
