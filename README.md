@@ -1,0 +1,73 @@
+# Twenty or One
+
+A daily math card game. Everyone gets the same four number cards and three operators. You build one equation that uses every card exactly once, then call **High** (closest to 20) or **Low** (closest to 1). Your score depends on how close you got and on how crowded your side was: most people call Low, so a good High answer is usually worth more.
+
+It's a solo, once-a-day take on the Equation Hi-Lo game from a Netflix competition show, without the betting.
+
+> **How this was made:** I came up with the idea, the house rules and the design direction, and I tested and played it. The code in this repo (the simulator, the web game and the backend) was written by Claude, Anthropic's AI assistant, from my instructions. Commits made by Claude are marked with a `Co-Authored-By: Claude` line.
+
+## What's here
+
+| Path | What it is |
+|---|---|
+| `web/` | The game: one HTML file, no build step. Hosted on GitHub Pages. |
+| `supabase/` | Backend: a Postgres table and one edge function that deals the daily hand and scores answers. |
+| `sim.py` | Monte Carlo simulator and solver used to tune the rules. |
+
+## Rules
+
+- Every card is used exactly once, so every equation is `n ○ n ○ n ○ n` with each of your three operators in one slot.
+- Normal hands have `+ − ÷`. A **Q** swaps `−` for `×`. A **J** adds `√`, which can go on one number.
+- `×` and `÷` come before `+` and `−`. No parentheses.
+- You get 90 seconds from when you press Start.
+- **Points** = 100 × the share of your side you beat × a crowd bonus. The bonus is 0.5 ÷ the share of the table on your side, clamped to 0.4–5.
+
+## How the backend keeps it fair
+
+- **The hand is secret until you start.** Each day's hand comes from an HMAC of a server-side secret, so it can't be worked out from the public code.
+- **The clock runs on the server.** Your 90 seconds start when the server deals to you. Reloading doesn't reset it, and answers after the deadline (plus 5 s grace) count as a timeout.
+- **One answer per player per day**, enforced by a unique key in the database and a conditional update.
+- **Answers are scored on the server.** The client only sends which cards it used, in what order. The server checks every card and operator is used exactly once and computes the value itself.
+- **The database is locked.** Row-level security is on with no policies, so the public can't read or write the table directly. Only the edge function (service role) can.
+- **No accounts, minimal data.** Players are a random ID stored in the browser. The server only stores salted hashes of that ID and of the IP address.
+- **Abuse limits.** There's a cap on new players per network per day, a 4 KB request limit, and requests are only accepted from the site's own origin.
+
+There are limits to this. Someone can still create many player IDs from different networks, and there's no captcha. If that becomes a problem, add Cloudflare Turnstile to the start request.
+
+## Setup
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Install the [Supabase CLI](https://supabase.com/docs/guides/cli), then link the project:
+   ```bash
+   supabase login
+   supabase link --project-ref YOUR_PROJECT_REF
+   supabase db push
+   ```
+3. Set the function's secrets (use long random strings for the first two):
+   ```bash
+   supabase secrets set GAME_SECRET=$(openssl rand -hex 32) HASH_PEPPER=$(openssl rand -hex 32) \
+     ALLOWED_ORIGINS=https://YOUR_GITHUB_USERNAME.github.io
+   ```
+   Optional: `MAX_STARTS_PER_IP` (default 200) and `PAD_TABLE_TO` (default 50; early in the day the table is padded with simulated players up to this size).
+4. Deploy the function:
+   ```bash
+   supabase functions deploy game --no-verify-jwt
+   ```
+5. Put the function URL in `web/config.js`:
+   ```js
+   window.TWENTY_CONFIG = { api: "https://YOUR_PROJECT_REF.supabase.co/functions/v1/game" };
+   ```
+   and push. GitHub Actions deploys `web/` to Pages.
+
+With `api` left empty, the daily game runs offline against a simulated crowd.
+
+## Development
+
+```bash
+# backend tests (Node 22+)
+node --experimental-strip-types --test supabase/tests/handler.test.ts
+
+# simulator
+python3 sim.py sim --players 4
+python3 sim.py solve 7 3 5 2 --special Q
+```
