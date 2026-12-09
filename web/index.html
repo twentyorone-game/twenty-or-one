@@ -228,6 +228,10 @@ details p{margin:8px 0}
 </div>
 <script src="config.js"></script>
 <script>
+{const g=window.TWENTY_CONFIG&&window.TWENTY_CONFIG.goatcounter;
+ if(g&&/^[a-z0-9-]+$/.test(g)){const t=document.createElement('script');t.async=true;t.src='https://gc.zgo.at/count.js';t.dataset.goatcounter='https://'+g+'.goatcounter.com/count';document.head.appendChild(t)}}
+</script>
+<script>
 {
 const $=id=>document.getElementById(id);
 const SUITS=['♣','♦','♥','♠'], NAME={1:'A',11:'J',12:'Q',13:'K'};

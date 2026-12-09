@@ -48,14 +48,26 @@ const store: Store = {
   },
 };
 
+// GAME_SECRET and HASH_PEPPER are optional. If they aren't set, they're derived from the
+// service role key, which only the server has, so no secret needs to be set by hand.
+async function derive(label: string): Promise<string> {
+  const set = Deno.env.get(label);
+  if (set) return set;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env("SUPABASE_SERVICE_ROLE_KEY")),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`twenty-or-one:${label}`)));
+  return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 const handle = createHandler(store, {
-  gameSecret: env("GAME_SECRET"),
-  pepper: env("HASH_PEPPER"),
+  gameSecret: await derive("GAME_SECRET"),
+  pepper: await derive("HASH_PEPPER"),
   maxStartsPerIp: Number(Deno.env.get("MAX_STARTS_PER_IP") ?? "200"),
   padTo: Number(Deno.env.get("PAD_TABLE_TO") ?? "50"),
 });
 
-const allowed = (Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const allowed = (Deno.env.get("ALLOWED_ORIGINS") ??
+  "https://twentyorone-game.github.io,https://ngrischkan.github.io").split(",").map((s) => s.trim()).filter(Boolean);
 
 function cors(origin: string | null): Record<string, string> {
   const ok = origin && allowed.includes(origin);

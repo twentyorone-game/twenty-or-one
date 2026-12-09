@@ -43,12 +43,11 @@ There are limits to this. Someone can still create many player IDs from differen
    supabase link --project-ref YOUR_PROJECT_REF
    supabase db push
    ```
-3. Set the function's secrets (use long random strings for the first two):
+3. (Optional) Set secrets. With none set, the function derives its game secret and hash pepper from the project's service role key and allows requests from the GitHub Pages site.
    ```bash
-   supabase secrets set GAME_SECRET=$(openssl rand -hex 32) HASH_PEPPER=$(openssl rand -hex 32) \
-     ALLOWED_ORIGINS=https://YOUR_GITHUB_USERNAME.github.io
+   supabase secrets set ALLOWED_ORIGINS=https://YOUR_SITE GAME_SECRET=$(openssl rand -hex 32) HASH_PEPPER=$(openssl rand -hex 32)
    ```
-   Optional: `MAX_STARTS_PER_IP` (default 200) and `PAD_TABLE_TO` (default 50; early in the day the table is padded with simulated players up to this size).
+   Also optional: `MAX_STARTS_PER_IP` (default 200) and `PAD_TABLE_TO` (default 50; early in the day the table is padded with simulated players up to this size).
 4. Deploy the function:
    ```bash
    supabase functions deploy game --no-verify-jwt
@@ -59,7 +58,7 @@ There are limits to this. Someone can still create many player IDs from differen
    ```
    and push. GitHub Actions deploys `web/` to Pages.
 
-With `api` left empty, the daily game runs offline against a simulated crowd.
+With `api` left empty, the daily game runs offline against a simulated crowd. Set `goatcounter` in the same file to turn on [GoatCounter](https://www.goatcounter.com) visitor counts.
 
 ## Development
 
