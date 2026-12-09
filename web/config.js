@@ -2,5 +2,5 @@
 // `goatcounter`: your GoatCounter code (the part before .goatcounter.com). Empty = no analytics.
 window.TWENTY_CONFIG = {
   api: "https://gpwcvwusfriptsgwbkip.supabase.co/functions/v1/game",
-  goatcounter: ""
+  goatcounter: "twentyorone"
 };
