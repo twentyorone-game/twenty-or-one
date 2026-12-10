@@ -16,11 +16,16 @@ It's a solo, once-a-day take on the Equation Hi-Lo game from a Netflix competiti
 
 ## Rules
 
-- Every card is used exactly once, so every equation is `n ○ n ○ n ○ n` with each of your three operators in one slot.
-- Normal hands have `+ − ÷`. A **Q** swaps `−` for `×`. A **J** adds `√`, which can go on one number.
-- `×` and `÷` come before `+` and `−`.
-- **Normal mode** lets you add parentheses. **Hard mode** doesn't. You pick before pressing Start, and the two modes are scored on separate tables with their own best-possible answers.
-- There's no time limit. Your time is recorded from when you press Start and shown with your result, but it doesn't affect the score.
+1. Everyone gets the same hand each day: four number cards and three operators.
+2. Use every card once to make one equation. `×` and `÷` are worked out before `+` and `−`.
+3. Call **High** (aim for 20) or **Low** (aim for 1). Closer scores more.
+4. Most people call Low because it's usually easier, so a good High answer often scores more.
+
+Example: cards `9 7 4 2` with `+ − ÷`. Low: `9 ÷ (7 + 4 − 2) = 1`, exact. High: `9 + 7 − 2 ÷ 4 = 15.5`, 4.5 off.
+
+- **Normal** mode allows parentheses. **Hard** mode doesn't (the original game). They're scored on separate tables.
+- A is 1 and K is 0. A **Q** swaps `−` for `×`. A **J** adds `√`, which can go on one number.
+- There's no time limit. Your time is shown with your result.
 - **Score** = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and drops as $1 / (1 + 2 \cdot \text{extra distance})$. The crowd bonus is 0.5 ÷ the share of the table on your side, clamped to 0.4–5. A best-possible answer on an evenly split table scores about 100.
 
 ## How the backend keeps it fair
