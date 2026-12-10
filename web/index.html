@@ -57,32 +57,64 @@ h1 span{color:var(--hi);font-size:.55em;margin-left:8px}
 </header>
 
 <style>
-dialog#help{border:2px solid var(--ink);border-radius:8px;background:var(--felt);color:var(--ink);padding:0;max-width:min(520px,calc(100vw - 32px));box-shadow:6px 6px 0 var(--ink)}
+dialog#help{border:2px solid var(--ink);border-radius:8px;background:var(--felt);color:var(--ink);padding:0;max-width:min(520px,calc(100vw - 32px));max-height:calc(100svh - 32px);overflow:auto;box-shadow:6px 6px 0 var(--ink)}
 dialog#help::backdrop{background:rgba(0,0,0,.45)}
 .hbody{padding:22px 22px 18px}
-.hbody h2{margin:0 0 12px}
-.hbody ol{margin:0;padding-left:22px;display:grid;gap:8px}
-.ex{margin:14px 0 4px;background:var(--rail);border-radius:6px;padding:12px 14px;font-size:15px}
-.ex b{font-weight:800;font-stretch:112%}
-.hbody .small{font-size:14px;color:var(--dim);margin:10px 0 0}
-.hbody .start{margin:18px 0 0;width:100%}
+.hbody h2{margin:0 0 14px;outline:none}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:st}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;counter-increment:st;font-size:15px;line-height:1.4}
+.steps li::before{content:counter(st);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--felt);font-weight:800;font-size:14px}
+.steps b{font-weight:700}
+.ex{margin:16px 0 4px;background:var(--rail);border-radius:6px;padding:12px 14px;font-size:15px}
+.ex .lab{font-size:13px;color:var(--dim);margin:0 0 6px}
+.mini{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mini i{font-style:normal;display:grid;place-items:center;width:34px;height:44px;border:2px solid var(--ink);border-radius:4px;background:var(--card);color:var(--cardink);font:800 20px/1 Archivo,system-ui,sans-serif;font-stretch:112%}
+.mini i.o{background:var(--ink);color:var(--felt);font-weight:500;width:30px}
+.mini .gap{width:6px}
+.tries{display:grid;gap:6px;margin-top:12px}
+.try{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.try .tag{color:#fff;font-weight:700;font-size:13px;border-radius:4px;padding:3px 8px;min-width:46px;text-align:center}
+.try .tag.hi{background:var(--hi)}.try .tag.lo{background:var(--lo)}
+.try code{font:800 16px/1.3 Archivo,system-ui,sans-serif;font-stretch:108%;white-space:nowrap;overflow-x:auto}
+.try span{font-size:13px;color:var(--dim);white-space:nowrap}
+.ex .why{font-size:13px;color:var(--dim);margin:8px 0 0}
+.hbody .fine{margin:12px 0 0;padding-left:18px;font-size:14px;color:var(--dim);display:grid;gap:4px}
+.hbody .fine b{color:var(--ink);font-weight:600}
+.hbtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
+.hbtns .start{margin:0;width:100%;padding:0 12px}
 </style>
 <dialog id="help" aria-labelledby="helpTitle">
   <div class="hbody">
-    <h2 id="helpTitle">How to play</h2>
-    <ol>
-      <li>Everyone gets the same four cards each day.</li>
-      <li>Use <b>every number and every operator once</b>. × and ÷ go first, and you can add parentheses.</li>
-      <li>Call <b>High</b> (closest to 20) or <b>Low</b> (closest to 1). Most people call Low, so a good High answer is worth more.</li>
+    <h2 id="helpTitle" tabindex="-1" autofocus>How to play</h2>
+    <ol class="steps">
+      <li><span><b>Everyone gets the same hand:</b> four numbers and three operators. New hand every day.</span></li>
+      <li><span><b>Use every card once</b> to make one equation. × and ÷ are worked out before + and −.</span></li>
+      <li><span><b>Call High or Low.</b> High aims for 20, Low aims for 1. The closer you get, the more you score.</span></li>
+      <li><span><b>Pick the less crowded side.</b> Low is usually easier, so most people call it. A good High often scores more.</span></li>
     </ol>
-    <div class="ex">Cards <b>7 3 5 2</b> with <b>+ × ÷</b><br><b>(3 + 7) × 2 ÷ 5 = 4</b>, or <b>3 + 5 ÷ 2 × 7 = 20.5</b>, call High, 0.5 off.</div>
-    <p class="small"><b>Hard mode</b> takes the parentheses away. A Q swaps − for ×. A J adds √ for one number. There’s no time limit, but your time is shown at the end.</p>
-    <button class="start" id="helpGo">Got it</button>
+    <div class="ex">
+      <p class="lab">Example hand</p>
+      <div class="mini" aria-label="Cards 9, 7, 4, 2 and operators plus, minus, divide"><i>9</i><i>7</i><i>4</i><i>2</i><span class="gap"></span><i class="o">+</i><i class="o">−</i><i class="o">÷</i></div>
+      <div class="tries">
+        <div class="try"><b class="tag lo">Low</b><code>9 ÷ (7 + 4 − 2) = 1</code><span>exact</span></div>
+        <div class="try"><b class="tag hi">High</b><code>9 + 7 − 2 ÷ 4 = 15.5</code><span>4.5 off 20</span></div>
+      </div>
+      <p class="why">In the High one, 2 ÷ 4 goes first: 9 + 7 − 0.5.</p>
+    </div>
+    <ul class="fine">
+      <li><b>Normal</b> lets you use ( ). <b>Hard</b> doesn’t, so there the best Low is 9 ÷ 2 − 7 + 4 = 1.5.</li>
+      <li><b>A</b> is 1 and <b>K</b> is 0. A <b>Q</b> turns your − into ×. A <b>J</b> adds √, which you can put on one number.</li>
+      <li>No time limit. Your time is shown at the end.</li>
+    </ul>
+    <div class="hbtns">
+      <button class="ghost" id="helpTry">Try a practice hand</button>
+      <button class="start" id="helpGo">Got it</button>
+    </div>
   </div>
 </dialog>
 
 <main id="play">
-<p class="sub">Every card, once each. Closest to 20 or to 1.</p>
+<p class="sub">Use every card once. Get as close as you can to 20 (High) or 1 (Low).</p>
 
 <style>
 .table{margin-top:18px}
@@ -270,12 +302,14 @@ pre.st{display:none;background:var(--rail);border-radius:10px;padding:12px;font:
 details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:14px;color:var(--dim)}
 summary{cursor:pointer;color:var(--ink);min-height:32px}
 details p{margin:8px 0}
+details b{color:var(--ink);font-weight:600}
 </style>
 <details>
   <summary>Scoring and rules</summary>
-  <p>Score = 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and halves at 0.5 past it. The crowd bonus is 0.5 ÷ the share of the table on your side, from 0.4 to 5, so an even split gives ×1. A best-possible answer on an even table scores about 100.</p>
-  <p>A Q swaps your − for ×. A J adds √, which can go on one number. × and ÷ come before + and −. Normal mode lets you add parentheses; hard mode doesn't. Normal and hard players are scored on separate tables.</p>
-  <p>Your table is everyone who played today's hand. Early in the day it's filled out with simulated players, and the results say how many are real. Your history and streak are kept in this browser.</p>
+  <p><b>Your score</b> comes from three things: how close you got compared with the best possible answer, how many players on your side you beat, and a crowd bonus for picking the less popular side. A best-possible answer on an evenly split table scores about 100. A good answer on the side nobody picked can score a lot more.</p>
+  <p>The exact formula: 100 × (70% accuracy + 30% of your side beaten) × crowd bonus. Accuracy is full marks for the best possible answer and halves at 0.5 past it. The crowd bonus is 0.5 ÷ the share of the table on your side, from ×0.4 to ×5, so an even split gives ×1.</p>
+  <p><b>Cards:</b> A is 1 and K is 0. A Q swaps your − for ×. A J adds √, which can go on one number. × and ÷ come before + and −. Normal mode lets you add parentheses; Hard mode doesn’t. Normal and Hard players are scored on separate tables.</p>
+  <p>Your table is everyone who played today’s hand. Early in the day it’s filled out with simulated players, and the results say how many are real. Your history and streak are kept in this browser.</p>
 </details>
 
 </div>
@@ -678,7 +712,9 @@ $('share').onclick=async()=>{
 const help=$('help');
 const openHelp=()=>{try{help.showModal()}catch(e){help.setAttribute('open','')}};
 $('mHelp').onclick=openHelp;
-$('helpGo').onclick=()=>{help.close?help.close():help.removeAttribute('open');try{localStorage.setItem('twenty-or-one-seen','1')}catch(e){}};
+const closeHelp=()=>{help.close?help.close():help.removeAttribute('open');try{localStorage.setItem('twenty-or-one-seen','1')}catch(e){}};
+$('helpGo').onclick=closeHelp;
+$('helpTry').onclick=()=>{closeHelp();practice()};
 help.addEventListener('close',()=>{try{localStorage.setItem('twenty-or-one-seen','1')}catch(e){}});
 try{if(!localStorage.getItem('twenty-or-one-seen'))setTimeout(openHelp,300)}catch(e){}
 newGame('daily',daySeed(dayNum()));
