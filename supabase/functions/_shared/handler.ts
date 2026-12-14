@@ -53,6 +53,20 @@ const PLAYER_RE = /^[0-9a-f]{64}$/;
 const err = (status: number, code: string): Out => ({ status, body: { error: code } });
 const isHard = (row: { hard?: boolean | null }) => row.hard !== false;
 
+// The caller's network, for the per-network cap. The first X-Forwarded-For entry is whatever the
+// client sent, so it can't be trusted: use the address the platform's proxy saw (cf-connecting-ip,
+// else the last X-Forwarded-For entry, which the proxy appends). IPv6 users usually get a whole /64,
+// so they're grouped by /64; otherwise one person could rotate through billions of addresses.
+export function networkKey(headers: { get(name: string): string | null }): string {
+  const xff = (headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const ip = (headers.get("cf-connecting-ip") ?? "").trim() || xff[xff.length - 1] || "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const groups = tail === undefined ? h : h.concat(Array(Math.max(0, 8 - h.length - tail.split(":").length)).fill("0"));
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 export function createHandler(store: Store, cfg: Config) {
   const handFor = async (day: number): Promise<Hand> => deal(u32(await hmac(cfg.gameSecret, `hand:${day}`)));
   const botSeed = async (day: number) => u32(await hmac(cfg.gameSecret, `bots:${day}`));
@@ -68,7 +82,9 @@ export function createHandler(store: Store, cfg: Config) {
       ? Math.round((Date.parse(row.submitted_at) - Date.parse(row.started_at)) / 1000) : null;
     const base = {
       day: row.day, hard, side: row.side, expr: row.expr, r: row.result, d: row.dist, secs,
-      par: bestPossible(hand, !hard), players: real.length, simulated: pad,
+      par: bestPossible(hand, !hard), simulated: pad,
+      // Counted from `others` plus this player, since the table may be a few seconds old.
+      players: others.length + (row.submitted_at && !row.timed_out && row.dist !== null ? 1 : 0),
     };
     const everyone = row.timed_out || row.dist === null ? table : table.concat([{ side: row.side!, d: row.dist }]);
     const summary = sideSummary(everyone);

@@ -54,7 +54,7 @@ There are limits to this. Someone can still create many player IDs from differen
    ```bash
    supabase secrets set ALLOWED_ORIGINS=https://YOUR_SITE GAME_SECRET=$(openssl rand -hex 32) HASH_PEPPER=$(openssl rand -hex 32)
    ```
-   Also optional: `MAX_STARTS_PER_IP` (default 200) and `PAD_TABLE_TO` (default 50; early in the day the table is padded with simulated players up to this size).
+   Also optional: `MAX_STARTS_PER_IP` (default 30) and `PAD_TABLE_TO` (default 50; early in the day the table is padded with simulated players up to this size).
 4. Deploy the function:
    ```bash
    supabase functions deploy game --no-verify-jwt
