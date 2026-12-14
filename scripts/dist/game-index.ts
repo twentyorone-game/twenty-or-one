@@ -339,6 +339,20 @@ const PLAYER_RE = /^[0-9a-f]{64}$/;
 const err = (status: number, code: string): Out => ({ status, body: { error: code } });
 const isHard = (row: { hard?: boolean | null }) => row.hard !== false;
 
+// The caller's network, for the per-network cap. The first X-Forwarded-For entry is whatever the
+// client sent, so it can't be trusted: use the address the platform's proxy saw (cf-connecting-ip,
+// else the last X-Forwarded-For entry, which the proxy appends). IPv6 users usually get a whole /64,
+// so they're grouped by /64; otherwise one person could rotate through billions of addresses.
+export function networkKey(headers: { get(name: string): string | null }): string {
+  const xff = (headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const ip = (headers.get("cf-connecting-ip") ?? "").trim() || xff[xff.length - 1] || "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const groups = tail === undefined ? h : h.concat(Array(Math.max(0, 8 - h.length - tail.split(":").length)).fill("0"));
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 export function createHandler(store: Store, cfg: Config) {
   const handFor = async (day: number): Promise<Hand> => deal(u32(await hmac(cfg.gameSecret, `hand:${day}`)));
   const botSeed = async (day: number) => u32(await hmac(cfg.gameSecret, `bots:${day}`));
@@ -354,7 +368,9 @@ export function createHandler(store: Store, cfg: Config) {
       ? Math.round((Date.parse(row.submitted_at) - Date.parse(row.started_at)) / 1000) : null;
     const base = {
       day: row.day, hard, side: row.side, expr: row.expr, r: row.result, d: row.dist, secs,
-      par: bestPossible(hand, !hard), players: real.length, simulated: pad,
+      par: bestPossible(hand, !hard), simulated: pad,
+      // Counted from `others` plus this player, since the table may be a few seconds old.
+      players: others.length + (row.submitted_at && !row.timed_out && row.dist !== null ? 1 : 0),
     };
     const everyone = row.timed_out || row.dist === null ? table : table.concat([{ side: row.side!, d: row.dist }]);
     const summary = sideSummary(everyone);
@@ -452,6 +468,10 @@ const db = createClient(env("SUPABASE_URL"), SERVER_KEY, {
   auth: { persistSession: false },
 });
 
+type TableRow = { player_hash: string; side: "HI" | "LO"; dist: number; hard: boolean };
+const TABLE_TTL_MS = 15_000;
+const tableCache = new Map<number, { at: number; rows: TableRow[] }>();
+
 const store: Store = {
   async getPlay(day, player_hash) {
     const { data, error } = await db.from("plays").select("*").eq("day", day).eq("player_hash", player_hash).maybeSingle();
@@ -474,7 +494,12 @@ const store: Store = {
     return (data?.length ?? 0) > 0;
   },
   async listTable(day) {
-    const out: { player_hash: string; side: "HI" | "LO"; dist: number; hard: boolean }[] = [];
+    // Every result reads the whole day's table, so reuse it for a few seconds. Under load this
+    // turns one full read per request into one per few seconds per function instance, which keeps
+    // database egress on the free plan from growing with players².
+    const hit = tableCache.get(day);
+    if (hit && Date.now() - hit.at < TABLE_TTL_MS) return hit.rows;
+    const out: TableRow[] = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db.from("plays").select("player_hash,side,dist,hard")
         .eq("day", day).eq("timed_out", false).not("submitted_at", "is", null)
@@ -483,6 +508,8 @@ const store: Store = {
       out.push(...(data as typeof out));
       if (!data || data.length < 1000) break;
     }
+    tableCache.clear();
+    tableCache.set(day, { at: Date.now(), rows: out });
     return out;
   },
 };
@@ -501,7 +528,7 @@ async function derive(label: string): Promise<string> {
 const handle = createHandler(store, {
   gameSecret: await derive("GAME_SECRET"),
   pepper: await derive("HASH_PEPPER"),
-  maxStartsPerIp: Number(Deno.env.get("MAX_STARTS_PER_IP") ?? "200"),
+  maxStartsPerIp: Number(Deno.env.get("MAX_STARTS_PER_IP") ?? "30"),
   padTo: Number(Deno.env.get("PAD_TABLE_TO") ?? "50"),
 });
 
@@ -539,7 +566,7 @@ Deno.serve(async (req) => {
     return json(400, { error: "bad_json" });
   }
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const ip = networkKey(req.headers);
   try {
     const out = await handle(body, { ip, now: new Date() });
     return json(out.status, out.body);

@@ -217,3 +217,17 @@ test("mode is fixed at start, and normal and hard play on separate tables", asyn
   assert.equal(res.hard, false);
   assert.equal(res.players, 1, "the hard player isn't on the normal table");
 });
+
+test("network key ignores a spoofed X-Forwarded-For and groups IPv6 by /64", async () => {
+  const { networkKey } = await import("../functions/_shared/handler.ts");
+  const hdr = (o: Record<string, string>) => ({ get: (k: string) => o[k] ?? null });
+  assert.equal(networkKey(hdr({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" })), "203.0.113.9");
+  assert.equal(networkKey(hdr({ "x-forwarded-for": "6.6.6.6, 10.0.0.1", "cf-connecting-ip": "203.0.113.9" })), "203.0.113.9");
+  assert.equal(networkKey(hdr({})), "unknown");
+  const a = networkKey(hdr({ "cf-connecting-ip": "2001:db8:abcd:12:1::5" }));
+  const b = networkKey(hdr({ "cf-connecting-ip": "2001:0db8:abcd:0012:ffff:1:2:3" }));
+  assert.equal(a, "2001:db8:abcd:12::/64");
+  assert.equal(a, b);
+  assert.equal(networkKey(hdr({ "cf-connecting-ip": "2001:db8::1" })), "2001:db8:0:0::/64");
+  assert.notEqual(a, networkKey(hdr({ "cf-connecting-ip": "2001:db8:abcd:13::1" })));
+});

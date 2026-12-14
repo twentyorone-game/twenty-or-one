@@ -1,7 +1,7 @@
 // Supabase Edge Function: the only way the game reads or writes the database.
 // Deploy with:  supabase functions deploy game --no-verify-jwt
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { createHandler, type PlayRow, type Store } from "../_shared/handler.ts";
+import { createHandler, networkKey, type PlayRow, type Store } from "../_shared/handler.ts";
 
 const env = (k: string) => {
   const v = Deno.env.get(k);
@@ -29,6 +29,10 @@ const db = createClient(env("SUPABASE_URL"), SERVER_KEY, {
   auth: { persistSession: false },
 });
 
+type TableRow = { player_hash: string; side: "HI" | "LO"; dist: number; hard: boolean };
+const TABLE_TTL_MS = 15_000;
+const tableCache = new Map<number, { at: number; rows: TableRow[] }>();
+
 const store: Store = {
   async getPlay(day, player_hash) {
     const { data, error } = await db.from("plays").select("*").eq("day", day).eq("player_hash", player_hash).maybeSingle();
@@ -51,7 +55,12 @@ const store: Store = {
     return (data?.length ?? 0) > 0;
   },
   async listTable(day) {
-    const out: { player_hash: string; side: "HI" | "LO"; dist: number; hard: boolean }[] = [];
+    // Every result reads the whole day's table, so reuse it for a few seconds. Under load this
+    // turns one full read per request into one per few seconds per function instance, which keeps
+    // database egress on the free plan from growing with players².
+    const hit = tableCache.get(day);
+    if (hit && Date.now() - hit.at < TABLE_TTL_MS) return hit.rows;
+    const out: TableRow[] = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db.from("plays").select("player_hash,side,dist,hard")
         .eq("day", day).eq("timed_out", false).not("submitted_at", "is", null)
@@ -60,6 +69,8 @@ const store: Store = {
       out.push(...(data as typeof out));
       if (!data || data.length < 1000) break;
     }
+    tableCache.clear();
+    tableCache.set(day, { at: Date.now(), rows: out });
     return out;
   },
 };
@@ -78,7 +89,7 @@ async function derive(label: string): Promise<string> {
 const handle = createHandler(store, {
   gameSecret: await derive("GAME_SECRET"),
   pepper: await derive("HASH_PEPPER"),
-  maxStartsPerIp: Number(Deno.env.get("MAX_STARTS_PER_IP") ?? "200"),
+  maxStartsPerIp: Number(Deno.env.get("MAX_STARTS_PER_IP") ?? "30"),
   padTo: Number(Deno.env.get("PAD_TABLE_TO") ?? "50"),
 });
 
@@ -116,7 +127,7 @@ Deno.serve(async (req) => {
     return json(400, { error: "bad_json" });
   }
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const ip = networkKey(req.headers);
   try {
     const out = await handle(body, { ip, now: new Date() });
     return json(out.status, out.body);
